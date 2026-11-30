@@ -7,7 +7,7 @@ const READ_ONLY = new Set(["moonraker.conf", "monolith_notify.conf", "monolith_m
 const UPDATE_LABEL = {
   klipper: "Klipper (Firmware-Steuerung)", moonraker: "Moonraker (API-Dienst)",
   crowsnest: "Kamera-Dienst (crowsnest)", Spoolman: "Spulenverwaltung (Spoolman)",
-  system: "Betriebssystem-Pakete", "monolith-os": "MonolithONE-Software (App & Erweiterungen)",
+  system: "Betriebssystem-Pakete", "monolith-os": "monolithOS",
 };
 const BACKUP_KIND = {
   good: ["Funktionierend", "pill-ok"], manuell: ["Manuell", ""],
