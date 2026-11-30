@@ -1,6 +1,6 @@
-# MonolithONE OS
+# monolithOS
 
-Software für den 3D-Drucker **MonolithONE**: ein angepasster Klipper, der auf einem Raspberry Pi läuft, und eine eigene Bedien-App für Browser und Smartphone.
+Software für den 3D-Drucker! Ein angepasster Klipper, der auf einem Raspberry Pi läuft, und eine eigene Bedien-App für Browser und Smartphone.
 
 ## Architektur
 
@@ -27,7 +27,7 @@ Software für den 3D-Drucker **MonolithONE**: ein angepasster Klipper, der auf e
 
 **Warum Moonraker unverändert?** Moonraker ist die Standard-API. Unsere App, Slicer-Upload (PrusaSlicer, OrcaSlicer, Cura) und Fremd-Tools funktionieren damit direkt.
 
-## Lizenz (wichtig für den Verkauf)
+## Lizenz
 
 Klipper und Moonraker stehen unter **GPLv3**. Für uns bedeutet das:
 
