@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1b2027">
+  <title>MonolithONE</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon.svg">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true"></span>
+      <div class="brand-text">
+        <strong id="printer-name">MonolithONE</strong>
+        <small id="device-model">–</small>
+        <small id="device-info" class="muted">–</small>
+      </div>
+    </div>
+    <nav class="tabs" role="tablist" aria-label="Bereiche">
+      <button role="tab" data-tab="overview" class="active"><svg class="nav-ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 3h6v8H3zM11 3h6v5h-6zM11 10h6v7h-6zM3 13h6v4H3z"/></svg><span>Übersicht</span></button>
+      <button role="tab" data-tab="files"><svg class="nav-ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 2h7l4 4v12H5z"/><path d="M12 2v4h4"/></svg><span>Dateien</span></button>
+      <button role="tab" data-tab="history"><svg class="nav-ico" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M10 6v4l3 2"/></svg><span>Verlauf</span></button>
+      <button role="tab" data-tab="spools"><svg class="nav-ico" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><circle cx="10" cy="10" r="2.5"/><path d="M10 3v4.5M10 12.5V17"/></svg><span>Spulen</span></button>
+      <button role="tab" data-tab="calib" data-need="bediener"><svg class="nav-ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 15l4-6 3 4 3-7 4 9"/><path d="M3 17h14"/></svg><span>Kalibrierung</span></button>
+      <button role="tab" data-tab="settings" data-need="admin"><svg class="nav-ico" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="2.6"/><path d="M10 2.5v2.2M10 15.3v2.2M2.5 10h2.2M15.3 10h2.2M4.7 4.7l1.6 1.6M13.7 13.7l1.6 1.6M4.7 15.3l1.6-1.6M13.7 6.3l1.6-1.6"/></svg><span>Admin</span></button>
+    </nav>
+  </aside>
+
+  <div class="main-col">
+    <header class="topbar">
+      <h1 id="page-title">Übersicht</h1>
+      <div class="machine-strip" aria-label="Druckerstatus">
+        <span id="strip-state" class="pill">–</span>
+        <span class="strip-item"><span class="swatch s1" aria-hidden="true"></span><span class="muted">Düse</span> <b id="strip-ext">–</b></span>
+        <span class="strip-item"><span class="swatch s2" aria-hidden="true"></span><span class="muted">Bett</span> <b id="strip-bed">–</b></span>
+        <span class="strip-item strip-progress" id="strip-progress-wrap" hidden><span class="mini-bar"><span id="strip-bar"></span></span><b id="strip-progress">0 %</b></span>
+      </div>
+      <div class="topbar-right">
+        <span id="conn" class="pill pill-off">Getrennt</span>
+        <button id="layout-edit" class="btn btn-small" type="button" aria-pressed="false" title="Widgets anordnen und Größe ändern">Anpassen</button>
+        <div class="user-menu">
+          <button id="user-chip" class="avatar" type="button" aria-haspopup="true" aria-expanded="false" title="Konto und Darstellung">?</button>
+          <div id="user-pop" class="user-pop" hidden>
+            <div class="user-pop-head"><b id="user-pop-name">–</b><span id="user-pop-role" class="muted small">–</span></div>
+            <div class="user-pop-section">
+              <span class="small muted">Darstellung</span>
+              <div class="seg" id="theme-select" role="group" aria-label="Darstellung">
+                <button type="button" data-theme-set="auto">Automatisch</button>
+                <button type="button" data-theme-set="light">Hell</button>
+                <button type="button" data-theme-set="dark">Dunkel</button>
+              </div>
+            </div>
+            <button type="button" class="btn btn-small" id="user-pop-account">Mein Konto</button>
+            <button type="button" class="btn btn-small" id="user-pop-admin" data-need="admin">Admin-Einstellungen</button>
+            <button type="button" class="btn btn-small btn-warn" id="user-pop-logout">Abmelden</button>
+          </div>
+        </div>
+        <button id="estop" class="btn btn-danger" title="Not-Aus (M112)">NOT-AUS</button>
+      </div>
+    </header>
+
+  <main>
+    <div id="klippy-banner" class="banner" role="alert" hidden>
+      <b>Klipper meldet ein Problem:</b>
+      <pre id="klippy-msg"></pre>
+      <div class="row tight"><button class="btn btn-small" id="klippy-restart">Firmware neu starten</button>
+        <button class="btn btn-small btn-warn" data-restore-good hidden>Letzte funktionierende Version wiederherstellen</button></div>
+    </div>
+    <!-- ============================================================ Übersicht -->
+    <section id="tab-overview" class="tab grid">
+      <section data-widget="print" data-title="Druck" class="card widget">
+        <div class="card-head">
+          <h2>Druck</h2>
+          <span id="print-state" class="pill">–</span>
+        </div>
+        <div class="print-head">
+          <div class="print-thumb" id="print-thumb" hidden><img alt=""></div>
+          <p id="print-file" class="muted">Kein Druck aktiv</p>
+        </div>
+        <div class="progress"><div id="progress-bar"></div></div>
+        <div class="stats">
+          <div><span class="label">Fortschritt</span><span id="progress-text">0 %</span></div>
+          <div><span class="label">Druckzeit</span><span id="print-duration">0:00</span></div>
+          <div><span class="label">Restzeit (ca.)</span><span id="print-eta">–</span></div>
+          <div><span class="label">Filament</span><span id="print-filament">0 m</span></div>
+        </div>
+        <div class="row" data-need="bediener">
+          <button class="btn" data-action="pause">Pause</button>
+          <button class="btn" data-action="resume">Fortsetzen</button>
+          <button class="btn btn-warn" data-action="cancel">Abbrechen</button>
+        </div>
+      </section>
+
+      <section data-widget="camera" data-title="Kamera" class="card widget" id="camera-card" hidden>
+        <div class="card-head">
+          <h2>Kamera</h2>
+          <div class="row tight">
+            <select id="camera-select" aria-label="Kamera wählen" hidden></select>
+            <button class="btn btn-small" id="camera-full">Vollbild</button>
+          </div>
+        </div>
+        <div class="camera-frame">
+          <img id="camera-img" alt="">
+          <p id="camera-msg" class="muted camera-msg" hidden>Kein Bild – läuft der Kamera-Dienst? Neuer Versuch alle 10 s.</p>
+        </div>
+      </section>
+
+      <section data-widget="temps" data-title="Temperaturen" class="card widget">
+        <div class="card-head"><h2>Temperaturen</h2>
+          <div class="seg" id="chart-range" aria-label="Zeitraum">
+            <button data-min="5">5 min</button>
+            <button data-min="10" class="active">10 min</button>
+            <button data-min="20">20 min</button>
+          </div>
+        </div>
+        <div class="temp-row" data-heater="extruder">
+          <span class="swatch s1" aria-hidden="true"></span>
+          <span class="label">Düse</span>
+          <span class="temp-now" id="t-extruder">– °C</span>
+          <span class="temp-target" id="t-extruder-target">/ 0</span>
+          <input type="number" min="0" max="285" step="5" placeholder="°C" aria-label="Zieltemperatur Düse" data-need="bediener">
+          <button class="btn btn-small" data-set-temp data-need="bediener">Setzen</button>
+        </div>
+        <div class="temp-row" data-heater="heater_bed">
+          <span class="swatch s2" aria-hidden="true"></span>
+          <span class="label">Bett</span>
+          <span class="temp-now" id="t-heater_bed">– °C</span>
+          <span class="temp-target" id="t-heater_bed-target">/ 0</span>
+          <input type="number" min="0" max="120" step="5" placeholder="°C" aria-label="Zieltemperatur Bett" data-need="bediener">
+          <button class="btn btn-small" data-set-temp data-need="bediener">Setzen</button>
+        </div>
+        <div class="chart" id="temp-chart" role="img" aria-label="Temperaturverlauf von Düse und Bett"></div>
+        <div class="row" data-need="bediener">
+          <button class="btn" data-preset="PLA">PLA 210/60</button>
+          <button class="btn" data-preset="PETG">PETG 240/80</button>
+          <button class="btn" data-preset="OFF">Aus</button>
+        </div>
+      </section>
+
+      <section data-widget="motion" data-title="Bewegung" class="card widget" data-need="bediener">
+        <div class="card-head">
+          <h2>Bewegung</h2>
+          <span class="row tight">
+            <span id="not-homed" class="pill pill-warn" hidden>nicht referenziert</span>
+            <span id="position" class="muted mono">X – Y – Z –</span>
+          </span>
+        </div>
+        <div class="row">
+          <span class="label">Schritt</span>
+          <div class="seg" id="step-select">
+            <button data-step="0.1">0,1</button>
+            <button data-step="1">1</button>
+            <button data-step="10" class="active">10</button>
+            <button data-step="50">50</button>
+          </div>
+        </div>
+        <div class="jog">
+          <button class="btn" data-jog="Y" data-dir="1">Y+</button>
+          <button class="btn" data-jog="X" data-dir="-1">X−</button>
+          <button class="btn" data-gcode="G28">⌂ Alle</button>
+          <button class="btn" data-jog="X" data-dir="1">X+</button>
+          <button class="btn" data-jog="Y" data-dir="-1">Y−</button>
+          <button class="btn" data-jog="Z" data-dir="1">Z+</button>
+          <button class="btn" data-jog="Z" data-dir="-1">Z−</button>
+        </div>
+        <div class="row">
+          <button class="btn" data-gcode="LOAD_FILAMENT">Filament laden</button>
+          <button class="btn" data-gcode="UNLOAD_FILAMENT">Filament entladen</button>
+          <button class="btn" data-gcode="M84">Motoren aus</button>
+        </div>
+      </section>
+
+      <section data-widget="maintenance" data-title="Wartung" class="card widget" data-need="bediener">
+        <div class="card-head"><h2>Wartung</h2></div>
+        <div class="row">
+          <button class="btn" data-gcode="MONOLITH_SELFTEST">Selbsttest</button>
+          <button class="btn" data-gcode="MONOLITH_MESH">Bett vermessen</button>
+          <button class="btn" data-gcode="MONOLITH_INFO">Geräteinfo</button>
+          <button class="btn" data-gcode="FIRMWARE_RESTART">Firmware neu starten</button>
+        </div>
+        <p id="selftest" class="muted">Selbsttest: noch nicht ausgeführt</p>
+      </section>
+
+      <section data-widget="console" data-title="Konsole" class="card widget">
+        <div class="card-head"><h2>Konsole</h2></div>
+        <pre id="console" class="console" aria-live="polite"></pre>
+        <form id="console-form" class="row" data-need="bediener">
+          <input id="console-input" type="text" placeholder="G-Code, z. B. M114" autocomplete="off" spellcheck="false">
+          <button class="btn" type="submit">Senden</button>
+        </form>
+      </section>
+    </section>
+
+    <!-- ============================================================ Dateien -->
+    <section id="tab-files" class="tab grid" hidden>
+      <section class="card widget" data-widget="files" data-title="Dateien">
+        <div class="card-head">
+          <h2>Dateien</h2>
+          <div class="row tight">
+            <select id="files-sort" aria-label="Sortierung">
+              <option value="modified">Neueste zuerst</option>
+              <option value="name">Name</option>
+              <option value="time">Druckdauer</option>
+            </select>
+            <label class="btn btn-small btn-primary" data-need="bediener">
+              Hochladen
+              <input id="upload" type="file" accept=".gcode,.g,.gco" hidden>
+            </label>
+          </div>
+        </div>
+        <nav class="crumbs small" id="files-crumbs" aria-label="Ordner"></nav>
+        <div id="files" class="file-grid"><p class="muted">Lade …</p></div>
+      </section>
+    </section>
+
+    <!-- ============================================================ Verlauf -->
+    <section id="tab-history" class="tab grid" hidden>
+      <section data-widget="stats" data-title="Statistik" class="card widget">
+        <div class="card-head"><h2>Statistik</h2></div>
+        <div class="tiles" id="totals">
+          <div class="tile"><span class="label">Drucke gesamt</span><span class="tile-value" id="tot-jobs">–</span></div>
+          <div class="tile"><span class="label">Reine Druckzeit</span><span class="tile-value" id="tot-time">–</span></div>
+          <div class="tile"><span class="label">Filament gesamt</span><span class="tile-value" id="tot-fil">–</span></div>
+          <div class="tile"><span class="label">Längster Druck</span><span class="tile-value" id="tot-long">–</span></div>
+          <div class="tile"><span class="label">Erfolgsquote</span><span class="tile-value" id="tot-rate">–</span><span class="label" id="tot-rate-note"></span></div>
+        </div>
+      </section>
+      <section data-widget="jobs" data-title="Letzte Drucke" class="card widget">
+        <div class="card-head"><h2>Letzte Drucke</h2>
+          <button class="btn btn-small" id="history-reload">Aktualisieren</button>
+        </div>
+        <ul id="jobs" class="jobs"><li class="muted">Lade …</li></ul>
+      </section>
+    </section>
+
+    <!-- ============================================================ Spulen -->
+    <section id="tab-spools" class="tab grid" hidden>
+      <section data-widget="spool-active" data-title="Aktive Spule" class="card widget">
+        <div class="card-head"><h2>Aktive Spule</h2>
+          <a id="spoolman-link" class="btn btn-small" target="_blank" rel="noopener">Spulen verwalten</a>
+        </div>
+        <div id="active-spool" class="spool-active muted">Lade …</div>
+      </section>
+      <section data-widget="spool-list" data-title="Alle Spulen" class="card widget">
+        <div class="card-head"><h2>Alle Spulen</h2>
+          <button class="btn btn-small" id="spools-reload">Aktualisieren</button>
+        </div>
+        <ul id="spools" class="spools"><li class="muted">Lade …</li></ul>
+      </section>
+    </section>
+
+    <!-- ============================================================ Kalibrierung -->
+    <section id="tab-calib" class="tab grid" hidden>
+      <section data-widget="mesh" data-title="Bettnetz" class="card widget" id="mesh-card">
+        <div class="card-head">
+          <h2>Bettnetz <span class="muted small">– wie eben ist das Druckbett?</span></h2>
+          <span id="mesh-verdict" class="pill">–</span>
+        </div>
+        <p id="mesh-empty" class="muted">Noch keine Messung. „Bett vermessen“ drücken.</p>
+        <div id="mesh-body" class="mesh-layout" hidden>
+          <div>
+            <div class="legend mesh-legend">
+              <span><span class="swatch div-low"></span>tiefer</span>
+              <span><span class="swatch div-mid"></span>Nullniveau</span>
+              <span><span class="swatch div-high"></span>höher</span>
+              <span class="muted">· Blick von vorne, Werte in mm</span>
+            </div>
+            <div id="mesh-map" class="mesh-map"></div>
+            <div id="mesh-table" class="mesh-table" hidden></div>
+          </div>
+          <div class="stack">
+            <div class="tiles mesh-tiles">
+              <div class="tile"><span class="label">Unterschied gesamt</span><span class="tile-value small-value" id="mesh-range">–</span></div>
+              <div class="tile"><span class="label">Tiefster Punkt</span><span class="tile-value small-value" id="mesh-min">–</span></div>
+              <div class="tile"><span class="label">Höchster Punkt</span><span class="tile-value small-value" id="mesh-max">–</span></div>
+            </div>
+            <div>
+              <span class="label">Bettschrauben (bezogen auf den Mittelwert der Ecken)</span>
+              <ul id="mesh-advice" class="advice small"></ul>
+              <p class="muted small">Klipper gleicht kleine Unebenheiten beim Drucken selbst aus. Schrauben nur bei großen Abweichungen drehen, danach neu vermessen.</p>
+            </div>
+            <p class="muted small">Profil: <span id="mesh-name">–</span></p>
+          </div>
+        </div>
+        <div class="row">
+          <button class="btn btn-primary" id="mesh-run">Bett vermessen</button>
+          <button class="btn" id="mesh-save">Als Standard speichern</button>
+          <button class="btn btn-small" id="mesh-table-toggle">Als Tabelle</button>
+        </div>
+      </section>
+
+      <section data-widget="shaper" data-title="Input Shaper" class="card widget" id="shaper-card">
+        <div class="card-head">
+          <h2>Input Shaper <span class="muted small">– gegen Schwingungen und Geisterbilder</span></h2>
+          <span id="shaper-mode" class="pill">–</span>
+        </div>
+        <p id="shaper-mode-text" class="muted small">–</p>
+        <div class="tiles">
+          <div class="tile"><span class="label">X-Achse</span><span class="tile-value small-value" id="shaper-cur-x">–</span></div>
+          <div class="tile"><span class="label">Y-Achse</span><span class="tile-value small-value" id="shaper-cur-y">–</span></div>
+          <div class="tile"><span class="label">Max. Beschleunigung</span><span class="tile-value small-value" id="shaper-cur-accel">–</span></div>
+        </div>
+        <p id="shaper-pending" class="err-text small" hidden>Es gibt ungespeicherte Kalibrierwerte – „Speichern“ oder SAVE_CONFIG ausführen.</p>
+        <div class="row">
+          <button class="btn" id="shaper-check">Sensor prüfen</button>
+          <button class="btn btn-primary" id="shaper-run">Automatisch messen</button>
+        </div>
+        <div class="progress" id="shaper-progress" hidden><div></div></div>
+        <p id="shaper-msg" class="muted small"></p>
+        <div id="shaper-prompt" class="prompt" hidden>
+          <p></p>
+          <div class="row tight"><button class="btn btn-primary" data-ok>Weiter</button><button class="btn" data-cancel>Abbrechen</button></div>
+        </div>
+        <div id="shaper-results" class="shaper-results"></div>
+        <div id="shaper-save-row" class="stack save-row" hidden>
+          <label class="small"><input type="checkbox" id="shaper-use-accel" checked> Maximale Beschleunigung übernehmen:</label>
+          <div class="row tight">
+            <input type="number" id="shaper-accel" min="500" max="20000" step="100" aria-label="Maximale Beschleunigung in mm/s²">
+            <span class="muted small">mm/s²</span>
+          </div>
+          <p class="muted small" id="shaper-accel-hint"></p>
+          <button class="btn btn-primary" id="shaper-save">Speichern (Klipper startet kurz neu)</button>
+        </div>
+      </section>
+
+      <section data-widget="pa" data-title="Pressure Advance" class="card widget" id="pa-card">
+        <div class="card-head">
+          <h2>Pressure Advance <span class="muted small">– saubere Ecken, gleichmäßige Linien</span></h2>
+          <span class="muted small">Aktiv: <b id="pa-active">–</b></span>
+        </div>
+        <p class="muted small">Gespeichert: <b id="pa-cur">–</b></p>
+        <ol class="wizard-steps" id="pa-steps">
+          <li class="current">1 Vorbereiten</li><li>2 Drucken</li><li>3 Auswerten</li><li>4 Speichern</li>
+        </ol>
+
+        <div data-pa-step="1" class="stack">
+          <div class="form-grid">
+            <label class="label" for="pa-material">Material</label><select id="pa-material"></select>
+            <label class="label" for="pa-drive">Extruder</label><select id="pa-drive"></select>
+            <label class="label" for="pa-nozzle">Düse °C</label><input type="number" id="pa-nozzle" min="150" max="285" step="5">
+            <label class="label" for="pa-bed">Bett °C</label><input type="number" id="pa-bed" min="0" max="120" step="5">
+          </div>
+          <p class="muted small">Filament einlegen, Bett säubern. Gedruckt werden 21 Linien in einer Schicht (ca. 10 Minuten inkl. Aufheizen).
+            Jede Linie wechselt langsam → schnell → langsam und hat einen anderen Pressure-Advance-Wert.</p>
+          <div class="row"><button class="btn btn-primary" id="pa-print">Testmuster drucken</button>
+            <button class="btn" id="pa-skip-print">Muster ist schon gedruckt</button></div>
+        </div>
+
+        <div data-pa-step="2" class="stack" hidden>
+          <p id="pa-print-state">–</p>
+          <div class="row"><button class="btn btn-primary" id="pa-to-pick" disabled>Auswerten</button></div>
+        </div>
+
+        <div data-pa-step="3" class="stack" hidden>
+          <p class="small">Tippe die Linie an, deren <b>schneller Mittelteil gleich breit</b> ist wie die langsamen Enden – ohne Lücke am
+            Anfang und ohne Verdickung am Ende des schnellen Teils.</p>
+          <ul class="small muted hints">
+            <li><b>Zu wenig</b>: Am Ende des schnellen Teils eine Verdickung, am Anfang dünn.</li>
+            <li><b>Zu viel</b>: Am Anfang des schnellen Teils eine Verdickung, am Ende eine Lücke.</li>
+          </ul>
+          <svg id="pa-preview" class="pa-preview" role="listbox" aria-label="Linien des Testmusters"></svg>
+          <label class="small"><input type="checkbox" id="pa-half"> Zwischen dieser und der nächsten Linie (½ Schritt)</label>
+          <p id="pa-selected" class="small">–</p>
+          <div class="row"><button class="btn btn-primary" id="pa-to-save" disabled>Weiter</button></div>
+        </div>
+
+        <div data-pa-step="4" class="stack" hidden>
+          <p>Pressure Advance <b id="pa-final">–</b> wird für dieses Material gespeichert und bei jedem Druck automatisch gesetzt,
+            wenn der Slicer <code>MATERIAL=[filament_type]</code> an <code>PRINT_START</code> übergibt.</p>
+          <p class="muted small">Im Slicer die eigene Pressure-Advance-Einstellung ausschalten, sonst überschreibt sie den Wert.</p>
+          <div class="row"><button class="btn btn-primary" id="pa-save">Speichern</button></div>
+        </div>
+        <div class="row"><button class="btn btn-small" id="pa-back" hidden>Zurück</button></div>
+      </section>
+    </section>
+
+    <!-- ============================================================ Einstellungen -->
+    <section id="tab-settings" class="tab grid" hidden>
+      <section class="card widget" data-widget="device" data-title="Gerätedaten" data-need="admin">
+        <div class="card-head"><h2>Gerätedaten</h2></div>
+        <form id="device-form" class="stack">
+          <div class="form-grid">
+            <label class="label" for="dev-name">Name</label><input id="dev-name" type="text" maxlength="40" placeholder="z. B. Werkstatt links">
+            <label class="label" for="dev-maker">Hersteller</label><input id="dev-maker" type="text" maxlength="48">
+            <label class="label" for="dev-model">Modell</label><input id="dev-model" type="text" maxlength="48">
+            <label class="label" for="dev-serial">Seriennummer</label><input id="dev-serial" type="text" maxlength="48" autocomplete="off">
+            <label class="label" for="dev-date">In Betrieb seit</label><input id="dev-date" type="date">
+            <label class="label" for="dev-place">Standort</label><input id="dev-place" type="text" maxlength="60">
+            <label class="label" for="dev-notes">Notizen</label><textarea id="dev-notes" rows="3" maxlength="500"></textarea>
+          </div>
+          <div class="row"><button class="btn btn-primary" type="submit">Gerätedaten speichern</button></div>
+          <p class="muted small">Modell und Seriennummer landen auch in Klipper (Selbsttest, Diagnose-Paket).</p>
+        </form>
+      </section>
+
+      <section data-widget="users" data-title="Benutzer & Rechte" class="card widget" data-need="admin">
+        <div class="card-head"><h2>Benutzer &amp; Rechte</h2></div>
+        <p class="muted small" id="users-hint"></p>
+        <ul id="users" class="users"></ul>
+        <form id="user-form" class="stack">
+          <div class="row tight">
+            <input id="new-user" type="text" placeholder="Benutzername" autocomplete="off" required>
+            <select id="new-role" aria-label="Rolle">
+              <option value="bediener">Bediener</option>
+              <option value="zuschauer">Zuschauer</option>
+              <option value="admin">Admin</option>
+            </select>
+          </div>
+          <input id="new-pass" type="password" placeholder="Passwort (mind. 8 Zeichen)" minlength="8" autocomplete="new-password" required>
+          <button class="btn" type="submit">Benutzer anlegen</button>
+        </form>
+        <details class="small muted">
+          <summary>Was dürfen die Rollen?</summary>
+          <p><b>Admin:</b> alles, inkl. Benutzer, Benachrichtigungen, Konfiguration, Updates.<br>
+          <b>Bediener:</b> drucken, Dateien, Temperaturen, Bewegung, Spulen – keine Konfiguration und keine Benutzer.<br>
+          <b>Zuschauer:</b> nur ansehen. Not-Aus ist für alle erlaubt.</p>
+        </details>
+      </section>
+
+      <section data-widget="notify" data-title="Benachrichtigungen" class="card widget" data-need="admin">
+        <div class="card-head"><h2>Benachrichtigungen</h2></div>
+        <form id="notify-form" class="stack">
+          <label class="label" for="notify-service">Dienst</label>
+          <select id="notify-service">
+            <option value="off">Aus</option>
+            <option value="ntfy">ntfy (App fürs Handy, kostenlos)</option>
+            <option value="telegram">Telegram</option>
+            <option value="custom">Andere (Apprise-Adresse)</option>
+          </select>
+          <div data-svc="ntfy" hidden>
+            <input id="notify-topic" type="text" placeholder="Thema, z. B. monolith-werkstatt-7f3k" autocomplete="off">
+            <p class="muted small">ntfy-App installieren und dasselbe Thema abonnieren. Ein langes, zufälliges Thema wählen – jeder, der es kennt, liest mit.</p>
+          </div>
+          <div data-svc="telegram" hidden>
+            <input id="notify-tg-token" type="text" placeholder="Bot-Token" autocomplete="off">
+            <input id="notify-tg-chat" type="text" placeholder="Chat-ID" autocomplete="off">
+          </div>
+          <div data-svc="custom" hidden>
+            <input id="notify-url" type="text" placeholder="z. B. discord://… oder mailto://…" autocomplete="off">
+          </div>
+          <fieldset class="events" id="notify-events">
+            <legend class="label">Melden bei</legend>
+            <label><input type="checkbox" value="complete" checked> Druck fertig</label>
+            <label><input type="checkbox" value="error" checked> Fehler</label>
+            <label><input type="checkbox" value="cancelled" checked> Abgebrochen</label>
+            <label><input type="checkbox" value="paused"> Pausiert</label>
+            <label><input type="checkbox" value="started"> Gestartet</label>
+          </fieldset>
+          <button class="btn" type="submit">Speichern</button>
+          <p class="muted small">Speichern startet den API-Dienst kurz neu (ca. 5 s). Laufende Drucke sind nicht betroffen.</p>
+        </form>
+        <div class="row">
+          <button class="btn btn-small" id="browser-notify">Auch im Browser benachrichtigen</button>
+        </div>
+      </section>
+
+      <section data-widget="cams" data-title="Kamera einrichten" class="card widget" data-need="admin">
+        <div class="card-head"><h2>Kamera</h2></div>
+        <ul id="cams" class="users"></ul>
+        <form id="cam-form" class="stack">
+          <input id="cam-name" type="text" placeholder="Name, z. B. Bauraum" required>
+          <input id="cam-url" type="text" placeholder="Stream-Adresse" value="/webcam/?action=stream" required>
+          <div class="row tight">
+            <label class="small"><input type="checkbox" id="cam-flip-h"> horizontal spiegeln</label>
+            <label class="small"><input type="checkbox" id="cam-flip-v"> vertikal spiegeln</label>
+          </div>
+          <button class="btn" type="submit">Kamera speichern</button>
+          <p class="muted small">Standard für eine Kamera am Drucker: <code>/webcam/?action=stream</code>. Auch Handy-Apps wie „IP Webcam“ funktionieren (MJPEG-Adresse eintragen).</p>
+        </form>
+      </section>
+
+      <section data-widget="config" data-title="Konfiguration" class="card widget" data-need="admin" id="cfg-card">
+        <div class="card-head">
+          <h2>Konfiguration bearbeiten</h2>
+          <select id="cfg-file" aria-label="Datei"></select>
+        </div>
+        <p id="cfg-ro" class="muted small" hidden>Diese Datei ist hier nur lesbar: <code>moonraker.conf</code> würde bei einem Fehler die App trennen, <code>monolith_macros.cfg</code> kommt mit den Updates. Eigene Makros in eine eigene Datei schreiben und in <code>printer.cfg</code> einbinden.</p>
+        <textarea id="cfg-text" class="cfg-text" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off" aria-label="Inhalt der Konfigurationsdatei"></textarea>
+        <div class="row">
+          <span id="cfg-status" class="muted small">–</span>
+          <span class="spacer"></span>
+          <button class="btn btn-small" id="cfg-check">Prüfen</button>
+          <button class="btn btn-small" id="cfg-revert" disabled>Verwerfen</button>
+          <button class="btn btn-primary" id="cfg-save">Speichern &amp; testen</button>
+        </div>
+        <div id="cfg-issues"></div>
+        <p id="cfg-msg" class="muted small">Vor jedem Speichern wird automatisch gesichert. Danach startet Klipper neu und prüft die Datei.</p>
+        <div class="row"><button class="btn btn-warn" id="cfg-restore-good" hidden>Letzte funktionierende Version wiederherstellen</button></div>
+      </section>
+
+      <section data-widget="backups" data-title="Sicherungen" class="card widget" data-need="admin">
+        <div class="card-head"><h2>Sicherungen</h2><button class="btn btn-small" id="backup-now">Jetzt sichern</button></div>
+        <p class="muted small">Bei jedem erfolgreichen Klipper-Start wird die Konfiguration automatisch gesichert („Funktionierend“).</p>
+        <ul id="backups" class="users"></ul>
+      </section>
+
+      <section data-widget="updates" data-title="Updates" class="card widget" data-need="admin">
+        <div class="card-head"><h2>Updates</h2><button class="btn btn-small" id="upd-refresh">Nach Updates suchen</button></div>
+        <p id="upd-busy" class="warn-text small" hidden>Ein Update läuft gerade …</p>
+        <ul id="updates" class="users"><li class="muted">–</li></ul>
+        <div class="row"><button class="btn btn-primary" id="upd-all" disabled>Alles aktualisieren</button></div>
+        <pre id="upd-log" class="console upd-log" hidden></pre>
+        <p class="muted small">Die MonolithONE-Software kommt aus <code>github.com/paulgmck/monolith-os</code>. Nach dem Update starten Klipper und Moonraker kurz neu.</p>
+      </section>
+
+      <section data-widget="diag" data-title="Diagnose-Paket" class="card widget" data-need="admin">
+        <div class="card-head"><h2>Diagnose-Paket</h2></div>
+        <p class="muted small">Logs (je letzte 3 MB), Konfiguration und Systeminfos als Zip – für den Support. Zugangsdaten werden geschwärzt.</p>
+        <div class="row"><button class="btn" id="diag-run">Diagnose-Paket herunterladen</button></div>
+        <p id="diag-msg" class="muted small"></p>
+      </section>
+
+      <section data-widget="setup" data-title="Einrichtung" class="card widget" data-need="admin">
+        <div class="card-head"><h2>Einrichtung</h2></div>
+        <p class="muted" id="setup-state">–</p>
+        <div class="row"><button class="btn" id="wizard-open">Einrichtungsassistent starten</button></div>
+      </section>
+    </section>
+  </main>
+  </div>
+</div>
+
+  <!-- ============================================================ Mein Konto -->
+  <dialog id="account-dialog">
+    <div class="stack">
+      <div class="card-head"><h2>Mein Konto</h2><button class="btn btn-small" type="button" id="account-close">Schließen</button></div>
+      <p id="account-info" class="muted">–</p>
+      <form id="password-form" class="stack" hidden>
+        <span class="label">Passwort ändern</span>
+        <input type="password" id="pw-old" placeholder="Aktuelles Passwort" autocomplete="current-password">
+        <input type="password" id="pw-new" placeholder="Neues Passwort (mind. 8 Zeichen)" autocomplete="new-password" minlength="8">
+        <button class="btn btn-primary" type="submit">Passwort ändern</button>
+      </form>
+      <div class="row"><button class="btn btn-warn" id="logout" hidden>Abmelden</button></div>
+    </div>
+  </dialog>
+
+  <!-- ============================================================ Anmeldung -->
+  <dialog id="login-dialog">
+    <form id="login-form" class="stack">
+      <h2>Anmelden</h2>
+      <p class="muted small" id="login-msg">Dieser Drucker ist durch eine Anmeldung geschützt.</p>
+      <input id="login-user" type="text" placeholder="Benutzername" autocomplete="username" required>
+      <input id="login-pass" type="password" placeholder="Passwort" autocomplete="current-password" required>
+      <label class="small"><input type="checkbox" id="login-remember"> Auf diesem Gerät angemeldet bleiben</label>
+      <button class="btn btn-primary" type="submit">Anmelden</button>
+    </form>
+  </dialog>
+
+  <!-- ============================================================ Verbinden (Smartphone-App) -->
+  <dialog id="host-dialog">
+    <form method="dialog" class="stack">
+      <h2>Drucker verbinden</h2>
+      <p class="muted">Adresse des MonolithONE im Netzwerk (z. B. monolith.local oder 192.168.1.50)</p>
+      <input id="host-input" type="text" placeholder="monolith.local">
+      <button class="btn btn-primary" value="ok">Verbinden</button>
+    </form>
+  </dialog>
+
+  <!-- ============================================================ Einrichtungsassistent -->
+  <dialog id="wizard" class="wizard">
+    <div class="wizard-head">
+      <h2>Einrichtung</h2>
+      <ol class="wizard-steps" id="wizard-steps"></ol>
+    </div>
+    <div class="wizard-body" id="wizard-body"></div>
+    <pre class="console wizard-log" id="wizard-log" hidden></pre>
+    <div class="wizard-foot">
+      <button class="btn" id="wizard-back">Zurück</button>
+      <span class="spacer"></span>
+      <button class="btn" id="wizard-skip">Überspringen</button>
+      <button class="btn btn-primary" id="wizard-next">Weiter</button>
+    </div>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+
+  <script src="chart.js"></script>
+  <script src="pa_pattern.js"></script>
+  <script src="calib.js"></script>
+  <script src="meshmap.js"></script>
+  <script src="admin.js"></script>
+  <script src="layout.js"></script>
+  <script src="wizard.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

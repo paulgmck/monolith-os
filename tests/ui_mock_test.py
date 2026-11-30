@@ -1,0 +1,553 @@
+"""UI-Test der Web-App gegen einen simulierten Moonraker (Playwright).
+Ausführen:  python3 tests/ui_mock_test.py   (Screenshots landen in tests/shots/)"""
+import functools
+import http.server
+import json
+import math
+import os
+import threading
+import time
+
+from playwright.sync_api import sync_playwright
+
+WEB = os.path.join(os.path.dirname(__file__), "..", "web")
+OUT = os.path.join(os.path.dirname(__file__), "shots")
+os.makedirs(OUT, exist_ok=True)
+NOW = time.time()
+
+
+def temp_store():
+    n = 1200
+    ext, bed = [], []
+    for i in range(n):
+        t = i / n
+        ext.append(round(22 + 188 * (1 - math.exp(-max(0, t - 0.35) * 18)) if t > 0.35 else 22 + math.sin(i / 40) * 0.3, 2))
+        bed.append(round(21 + 39 * (1 - math.exp(-max(0, t - 0.3) * 9)) if t > 0.3 else 21, 2))
+    return {
+        "extruder": {"temperatures": ext, "targets": [0] * 420 + [210] * 780, "powers": [0] * n},
+        "heater_bed": {"temperatures": bed, "targets": [0] * 360 + [60] * 840, "powers": [0] * n},
+    }
+
+
+STATUS = {
+    "print_stats": {"state": "printing", "filename": "halterung_v3.gcode", "print_duration": 2712, "filament_used": 4380},
+    "display_status": {"progress": 0.42}, "virtual_sdcard": {"progress": 0.42},
+    "extruder": {"temperature": 209.6, "target": 210, "pressure_advance": 0.45}, "heater_bed": {"temperature": 59.8, "target": 60},
+    "toolhead": {"position": [112.4, 87.1, 4.2, 0], "homed_axes": "xyz", "max_accel": 5000},
+    "monolith": {"model": "MonolithONE", "serial": "MONO1-000042", "software_version": "0.2.0",
+                 "bed_size": [220, 220], "selftest_state": "passed", "selftest_messages": ["extruder: OK (22.1 °C)"],
+                 "accel_mode": "single", "accel_chips": ["adxl345"], "shaper_exports": {}},
+    "save_variables": {"variables": {"pa_pla": 0.45, "max_accel": 5000}},
+    "bed_mesh": {"profile_name": "default", "mesh_min": [30.0, 30.0], "mesh_max": [189.0, 189.0], "profiles": {},
+                 "probed_matrix": [[-0.105, -0.06, -0.035, 0.02, 0.06],
+                                   [-0.12, -0.075, -0.045, 0.005, 0.045],
+                                   [-0.13, -0.09, -0.05, -0.01, 0.03],
+                                   [-0.115, -0.103, -0.07, -0.02, 0.01],
+                                   [-0.18, -0.135, -0.115, -0.035, 0.005]]},
+    "manual_probe": {"is_active": False, "z_position": None},
+    "webhooks": {"state": "ready"},
+}
+FILES = [{"path": "halterung_v3.gcode", "modified": NOW - 3600, "size": 1},
+         {"path": "benchy.gcode", "modified": NOW - 86400, "size": 1},
+         {"path": "kalibrierwuerfel.gcode", "modified": NOW - 3 * 86400, "size": 1}]
+JOBS = [
+    {"job_id": "1", "filename": "halterung_v3.gcode", "status": "in_progress", "start_time": NOW - 2712, "print_duration": 2712, "filament_used": 4380, "exists": True},
+    {"job_id": "2", "filename": "benchy.gcode", "status": "completed", "start_time": NOW - 90000, "print_duration": 5520, "filament_used": 5120, "exists": True},
+    {"job_id": "3", "filename": "deckel_gross.gcode", "status": "cancelled", "start_time": NOW - 180000, "print_duration": 940, "filament_used": 800, "exists": False},
+    {"job_id": "4", "filename": "kalibrierwuerfel.gcode", "status": "completed", "start_time": NOW - 260000, "print_duration": 1320, "filament_used": 1650, "exists": True},
+    {"job_id": "5", "filename": "zahnrad_m2.gcode", "status": "error", "start_time": NOW - 350000, "print_duration": 300, "filament_used": 210, "exists": True},
+]
+SPOOLS = [
+    {"id": 1, "remaining_weight": 812, "initial_weight": 1000, "filament": {"name": "PLA Basic", "material": "PLA", "color_hex": "1F6FEB", "vendor": {"name": "Bambu"}}},
+    {"id": 2, "remaining_weight": 430, "initial_weight": 1000, "filament": {"name": "PETG HF", "material": "PETG", "color_hex": "E5484D", "vendor": {"name": "Prusament"}}},
+    {"id": 3, "remaining_weight": 95, "initial_weight": 750, "filament": {"name": "PLA Matt", "material": "PLA", "color_hex": "F5F5F0", "vendor": {"name": "Extrudr"}}},
+]
+
+
+SHAPER_LINES = {
+    "X": ["Testing axis x"] + ["Testing frequency %d Hz" % f for f in range(5, 136, 26)] + [
+        "Calculating the best input shaper parameters for x axis",
+        "Fitted shaper 'zv' frequency = 51.2 Hz (vibrations = 7.4%, smoothing ~= 0.054)",
+        "To avoid too much smoothing with 'zv', suggested max_accel <= 12300 mm/sec^2",
+        "Fitted shaper 'mzv' frequency = 48.6 Hz (vibrations = 1.2%, smoothing ~= 0.081)",
+        "To avoid too much smoothing with 'mzv', suggested max_accel <= 7900 mm/sec^2",
+        "Fitted shaper 'ei' frequency = 58.4 Hz (vibrations = 0.9%, smoothing ~= 0.103)",
+        "To avoid too much smoothing with 'ei', suggested max_accel <= 6100 mm/sec^2",
+        "Recommended shaper_type_x = mzv, shaper_freq_x = 48.6 Hz",
+        "Shaper calibration data written to /tmp/calibration_data_x_monolith.csv file"],
+    "Y": ["Testing axis y"] + ["Testing frequency %d Hz" % f for f in range(5, 136, 26)] + [
+        "Calculating the best input shaper parameters for y axis",
+        "Fitted shaper 'zv' frequency = 38.0 Hz (vibrations = 9.8%, smoothing ~= 0.098)",
+        "To avoid too much smoothing with 'zv', suggested max_accel <= 6800 mm/sec^2",
+        "Fitted shaper 'mzv' frequency = 34.2 Hz (vibrations = 2.6%, smoothing ~= 0.151)",
+        "To avoid too much smoothing with 'mzv', suggested max_accel <= 4200 mm/sec^2",
+        "Fitted shaper 'ei' frequency = 41.8 Hz (vibrations = 2.2%, smoothing ~= 0.199)",
+        "To avoid too much smoothing with 'ei', suggested max_accel <= 3200 mm/sec^2",
+        "Recommended shaper_type_y = mzv, shaper_freq_y = 34.2 Hz"],
+}
+
+
+def shaper_csv(peak, freqs):
+    rows = ["freq,psd_x,psd_y,psd_z,psd_xyz,shapers:," + ",".join("%s(%.1f)" % (n, f) for n, f in freqs)]
+    f = 5.0
+    while f < 135:
+        psd = 1e3 * (1 / (1 + ((f - peak) / 4) ** 2) + 0.15 / (1 + ((f - 2.1 * peak) / 6) ** 2)) + 20
+        vals = []
+        for n, f0 in freqs:
+            r = abs(f - f0) / f0
+            vals.append("%.3f" % min(1.0, (r * 2.5) ** 2 + (0.02 if n == "ei" else 0.05)))
+        rows.append("%.1f,%.3e,%.3e,%.3e,%.3e,%s" % (f, psd * .6, psd * .3, psd * .1, psd, "," + ",".join(vals)))
+        f += 0.5
+    return "\n".join(rows) + "\n"
+
+
+PRINTER_CFG = """[include monolith_macros.cfg]
+
+[printer]
+kinematics: cartesian
+max_velocity: 300
+max_accel: 5000
+
+[stepper_z]
+position_max: 250
+
+#*# <---------------------- SAVE_CONFIG ---------------------->
+#*# DO NOT EDIT THIS BLOCK OR BELOW. The contents are auto-generated.
+#*#
+#*# [bltouch]
+#*# z_offset = 1.300
+"""
+DIAG_ZIP_B64 = "UEsFBgAAAAAAAAAAAAAAAAAAAAAAAA=="   # leeres Zip
+CSV = {"x": shaper_csv(48.6, [("zv", 51.2), ("mzv", 48.6), ("ei", 58.4)]),
+       "y": shaper_csv(34.2, [("zv", 38.0), ("mzv", 34.2), ("ei", 41.8)])}
+UPLOADS = []
+
+
+def make_handler(role="admin", setup_done=True, login_required=False, sent=None):
+    sent = sent if sent is not None else []
+    state = {"authed": not login_required}
+    sockets = []
+
+    def handle(ws):
+        sockets.append(ws)
+        state = {"authed": not login_required}     # Anmeldung gilt je Verbindung
+
+        def reply(msg, result=None, error=None):
+            out = {"jsonrpc": "2.0", "id": msg["id"]}
+            if error:
+                out["error"] = {"code": error[0], "message": error[1]}
+            else:
+                out["result"] = result if result is not None else "ok"
+            ws.send(json.dumps(out))
+
+        def on_message(raw):
+            msg = json.loads(raw)
+            sent.append(msg)
+            m, p = msg["method"], msg.get("params", {})
+            if m == "server.connection.identify":
+                if p.get("access_token") == "tok":
+                    state["authed"] = True
+                elif not state["authed"]:
+                    # wie Moonraker: ohne gültiges Token auf geschützter Verbindung -> 401
+                    return reply(msg, error=(401, "Unauthorized"))
+                return reply(msg, {"connection_id": 1})
+            if m == "access.info":
+                return reply(msg, {"login_required": login_required})
+            if not state["authed"] and m not in ("access.info",):
+                return reply(msg, error=(401, "Unauthorized"))
+            table = {
+                "server.info": {"klippy_state": "ready"},
+                "server.monolith.get_roles": {"me": {"username": "anna", "role": role},
+                                              "roles": {"anna": "admin", "ben": "bediener", "clara": "zuschauer"}},
+                "access.get_user": {"username": "anna"},
+                "printer.objects.subscribe": {"eventtime": 1, "status": STATUS},
+                "server.files.list": FILES,
+                "server.files.get_directory": {"dirs": [{"dirname": "Projekte"}, {"dirname": ".thumbs"}], "files": [
+                    {"filename": "halterung_v3.gcode", "modified": NOW - 3600, "size": 1, "estimated_time": 6420,
+                     "filament_total": 8120, "filament_weight_total": 24.2, "filament_type": "PLA", "layer_height": 0.2,
+                     "slicer": "OrcaSlicer", "thumbnails": [{"width": 32, "height": 32, "relative_path": ".thumbs/halterung_v3-32x32.png"},
+                                                            {"width": 300, "height": 300, "relative_path": ".thumbs/halterung_v3-300x300.png"}]},
+                    {"filename": "benchy.gcode", "modified": NOW - 86400, "size": 1, "estimated_time": 5520,
+                     "filament_total": 5120, "filament_type": "PETG", "slicer": "PrusaSlicer",
+                     "thumbnails": [{"width": 300, "height": 300, "relative_path": ".thumbs/benchy-300x300.png"}]},
+                    {"filename": "kalibrierwuerfel.gcode", "modified": NOW - 3 * 86400, "size": 1}]},
+                "server.files.metadata": {"filename": "halterung_v3.gcode", "thumbnails": [
+                    {"width": 300, "height": 300, "relative_path": ".thumbs/halterung_v3-300x300.png"}]},
+                "server.temperature_store": temp_store(),
+                "server.history.totals": {"job_totals": {"total_jobs": 128, "total_time": 812000, "total_print_time": 745320,
+                                                         "total_filament_used": 412500, "longest_job": 52000, "longest_print": 50400}},
+                "server.history.list": {"count": len(JOBS), "jobs": JOBS},
+                "server.spoolman.status": {"spoolman_connected": True, "pending_reports": [], "spool_id": 2},
+                "server.spoolman.proxy": {"response": SPOOLS, "error": None},
+                "server.webcams.list": {"webcams": [{"name": "Bauraum", "enabled": True, "uid": "u1",
+                                                     "stream_url": "http://127.0.0.1:8765/tests/cam.svg",
+                                                     "flip_horizontal": False, "flip_vertical": False, "rotation": 0}]},
+                "server.database.get_item": {"value": {"name": "Werkstatt-Drucker", "setup_done": setup_done,
+                                                       "setup_date": "2026-11-30T10:00:00Z"}},
+                "access.users.list": {"users": [{"username": "anna", "created_on": NOW - 9e5},
+                                                {"username": "ben", "created_on": NOW - 5e5},
+                                                {"username": "clara", "created_on": NOW - 1e5}]},
+                "server.monolith.get_notifications": {"url": "ntfy://monolith-werkstatt-7f3k", "events": ["complete", "error", "cancelled"]},
+            }
+            if m == "server.files.list" and p.get("root") == "config":
+                return reply(msg, [{"path": n, "modified": NOW, "size": 1} for n in
+                                   ("printer.cfg", "monolith_macros.cfg", "moonraker.conf", "input_shaper/shaper_usb.cfg",
+                                    "printer.cfg.bak-20261130")])
+            if m == "server.monolith.get_backups":
+                return reply(msg, {"last_good": "20261130-201500", "backups": [
+                    {"id": "20261130-203000-manuell", "time": NOW - 600, "kind": "manuell", "label": "Vor Bearbeitung von printer.cfg", "files": ["printer.cfg"]},
+                    {"id": "20261130-201500", "time": NOW - 1500, "kind": "good", "label": "Klipper erfolgreich gestartet", "files": ["printer.cfg", "monolith_macros.cfg"]}]})
+            if m == "server.monolith.diagnostics":
+                return reply(msg, {"filename": "monolith_diagnose_test.zip", "size": 22, "data": DIAG_ZIP_B64})
+            if m == "machine.update.status":
+                return reply(msg, {"busy": False, "version_info": {
+                    "system": {"name": "system", "configured_type": "system", "package_count": 3, "package_list": ["a", "b", "c"]},
+                    "klipper": {"name": "klipper", "version": "v0.13.0-412", "remote_version": "v0.13.0-431", "is_valid": True,
+                                "is_dirty": False, "commits_behind_count": 19, "warnings": []},
+                    "moonraker": {"name": "moonraker", "version": "v0.11.0-4", "remote_version": "v0.11.0-4", "is_valid": True,
+                                  "is_dirty": False, "commits_behind_count": 0, "warnings": []},
+                    "crowsnest": {"name": "crowsnest", "version": "v5.0.1", "remote_version": "v5.0.1", "is_valid": True,
+                                  "is_dirty": False, "commits_behind_count": 0, "warnings": []}}})
+            if m == "machine.update.upgrade":
+                for line in ("Updating Repo...", "Restarting service klipper", "Update Finished"):
+                    ws.send(json.dumps({"jsonrpc": "2.0", "method": "notify_update_response", "params": [
+                        {"message": line, "application": p.get("name", "full"), "proc_id": 1, "complete": line == "Update Finished"}]}))
+            if m == "printer.objects.query":
+                return reply(msg, {"eventtime": 1, "status": {"configfile": {
+                    "settings": {"input_shaper": {"shaper_type_x": "mzv", "shaper_freq_x": 47.2},
+                                 "resonance_tester": {"min_freq": 5, "max_freq": 135},
+                                 "bed_screws": {"screw1": [30, 25], "screw1_name": "1", "screw2": [200, 25], "screw2_name": "2",
+                                                "screw3": [200, 195], "screw3_name": "3", "screw4": [30, 195], "screw4_name": "4"}},
+                    "save_config_pending": False}}})
+            if m == "printer.gcode.script":
+                script = p.get("script", "")
+                mm = __import__("re").match(r"SHAPER_CALIBRATE AXIS=(\w)", script)
+                if mm:
+                    for line in SHAPER_LINES[mm.group(1)]:
+                        ws.send(json.dumps({"jsonrpc": "2.0", "method": "notify_gcode_response", "params": ["// " + line]}))
+            reply(msg, table.get(m, "ok"))
+        ws.on_message(on_message)
+    handle.sockets = sockets
+    return handle, sent
+
+
+class Handler(http.server.SimpleHTTPRequestHandler):
+    def do_GET(self):
+        if self.path.startswith("/server/files/gcodes/.thumbs/"):
+            name = "thumb_b.svg" if "benchy" in self.path else "thumb_a.svg"
+            body = open(os.path.join(os.path.dirname(__file__), name), "rb").read()
+            self.send_response(200); self.send_header("Content-Type", "image/svg+xml")
+            self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+            return
+        if self.path.startswith("/server/files/config/"):
+            body = (PRINTER_CFG if "printer.cfg" in self.path else "[server]\nhost: 0.0.0.0\n").encode()
+            self.send_response(200); self.send_header("Content-Type", "text/plain")
+            self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+            return
+        if self.path.startswith("/server/files/logs/monolith_shaper_"):
+            axis = self.path.split("monolith_shaper_")[1][0]
+            body = CSV[axis].encode()
+            self.send_response(200); self.send_header("Content-Type", "text/csv")
+            self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+            return
+        return super().do_GET()
+
+    def translate_path(self, path):
+        if path.startswith("/tests/cam.svg") or path.startswith("/../tests/cam.svg"):
+            return os.path.join(os.path.dirname(__file__), "cam.svg")
+        return super().translate_path(path)
+
+    def do_POST(self):
+        if self.path == "/access/refresh_jwt":
+            self.rfile.read(int(self.headers.get("Content-Length", 0)))
+            body = json.dumps({"result": {"token": "tok", "username": "anna"}}).encode()
+            self.send_response(200); self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+            return
+        if self.path == "/server/files/upload" and self.headers.get("Authorization") == "Bearer abgelaufen":
+            self.rfile.read(int(self.headers.get("Content-Length", 0)))
+            body = b'{"error": {"code": 401, "message": "Unauthorized"}}'
+            self.send_response(401); self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+            return
+        if self.path == "/server/files/upload":
+            length = int(self.headers.get("Content-Length", 0))
+            UPLOADS.append(self.rfile.read(length).decode("utf-8", "replace"))
+            body = b'{"result": {"item": {"path": "x"}, "action": "create_file"}}'
+            self.send_response(201); self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+            return
+        if self.path == "/access/login":
+            body = json.dumps({"result": {"token": "tok", "refresh_token": "ref", "username": "anna"}}).encode()
+            self.send_response(200); self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+        else:
+            self.send_response(404); self.end_headers()
+
+    def log_message(self, *a):
+        pass
+
+
+def new_page(browser, handler, **kw):
+    page = browser.new_page(**kw)
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.route_web_socket("**/websocket", handler)
+    page.add_init_script("try{localStorage.clear()}catch(e){}")
+    return page, errors
+
+
+def main():
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 8765), functools.partial(Handler, directory=WEB))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    url = "http://127.0.0.1:8765/?host=127.0.0.1:8765"
+    with sync_playwright() as p:
+        chrome = os.environ.get("CHROME", "/usr/bin/google-chrome")
+        b = p.chromium.launch(executable_path=chrome if os.path.exists(chrome) else None)
+
+        # 1) Admin am Desktop
+        h, sent = make_handler("admin")
+        page, errors = new_page(b, h, viewport={"width": 1280, "height": 1500})
+        page.goto(url)
+        page.wait_for_function("document.querySelector('#print-file').textContent.includes('halterung')")
+        page.wait_for_timeout(600)
+        assert page.text_content("#conn") == "Verbunden"
+        assert page.text_content("#printer-name") == "Werkstatt-Drucker"
+        assert page.text_content("#user-chip") == "AN"
+        assert page.text_content("#user-pop-name") == "anna"
+        assert page.is_visible("#camera-card")
+        assert page.locator("#temp-chart path.line.s1").count() == 1
+        page.hover("#temp-chart", position={"x": 150, "y": 60})
+        assert page.is_visible(".chart-tip")
+        page.screenshot(path=os.path.join(OUT, "1_uebersicht.png"), full_page=True)
+
+        # Vorschaubild des laufenden Drucks + Live-Leiste
+        page.wait_for_selector("#print-thumb:not([hidden]) img[src^='blob:']")
+        assert "210° / 210°" in page.text_content("#strip-ext")
+        # Dateien mit Vorschaubildern
+        page.click("[data-tab=files]")
+        page.wait_for_selector("#files .file-card img[src^='blob:']")
+        assert page.locator("#files .file-card:not(.file-dir)").count() == 3
+        assert page.locator("#files .file-dir").count() == 1          # .thumbs ausgeblendet
+        assert "1:47:00" in page.text_content("#files")
+        page.screenshot(path=os.path.join(OUT, "14_dateien.png"), full_page=True)
+        # Widgets anpassen
+        page.click("[data-tab=overview]")
+        page.click("#layout-edit")
+        page.click("[data-widget=temps] .widget-tools [data-w='6']")
+        assert page.get_attribute("[data-widget=temps]", "data-w") == "6"
+        page.click("[data-widget=maintenance] .widget-tools [data-hide]")
+        assert not page.is_visible("[data-widget=maintenance]")
+        page.screenshot(path=os.path.join(OUT, "15_widgets_bearbeiten.png"), full_page=True)
+        page.click(".widget-tray [data-show=maintenance]")
+        page.click("#layout-edit")
+        page.wait_for_timeout(600)
+        lay = [m for m in sent if m["method"] == "server.database.post_item" and m["params"]["namespace"] == "monolith_user"]
+        assert lay and lay[-1]["params"]["value"]["overview"]["size"]["temps"]["w"] == 6, lay[-1:]
+        # Hell/Dunkel über das Profil-Menü
+        page.click("#user-chip")
+        page.click("[data-theme-set=dark]")
+        assert page.evaluate("document.documentElement.dataset.theme") == "dark"
+        page.click("#user-chip")
+        page.screenshot(path=os.path.join(OUT, "16_uebersicht_dunkel.png"), full_page=True)
+        page.click("#user-chip")
+        page.click("[data-theme-set=auto]")
+        page.click("#user-chip")
+        page.click("[data-tab=history]")
+        page.wait_for_selector("text=deckel_gross.gcode")
+        assert page.text_content("#tot-jobs") == "128"
+        assert page.text_content("#tot-rate") == "50 %"
+        page.screenshot(path=os.path.join(OUT, "2_verlauf.png"), full_page=True)
+
+        page.click("[data-tab=spools]")
+        page.wait_for_selector("#active-spool b")
+        assert "Prusament PETG HF" in page.text_content("#active-spool")
+        page.click("#spools li:nth-child(1) button")
+        page.wait_for_timeout(200)
+        assert any(m["method"] == "server.spoolman.post_spool_id" and m["params"].get("spool_id") == 1 for m in sent)
+        page.screenshot(path=os.path.join(OUT, "3_spulen.png"), full_page=True)
+
+        page.click("[data-tab=settings]")
+        page.wait_for_selector("#users li >> text=ben")
+        assert page.input_value("#notify-topic") == "monolith-werkstatt-7f3k"
+        page.select_option("#users li:nth-child(2) select", "zuschauer")
+        page.wait_for_timeout(200)
+        assert any(m["method"] == "server.monolith.post_roles" and m["params"] == {"username": "ben", "role": "zuschauer"} for m in sent)
+        page.click("#notify-form button[type=submit]")
+        page.wait_for_timeout(200)
+        nm = [m for m in sent if m["method"] == "server.monolith.post_notifications"]
+        assert nm and nm[-1]["params"]["url"] == "ntfy://monolith-werkstatt-7f3k", nm
+        page.fill("#dev-serial", "MONO1-000077")
+        page.fill("#dev-maker", "Monolith GmbH")
+        page.click("#device-form button[type=submit]")
+        page.wait_for_timeout(300)
+        assert any(m["method"] == "printer.gcode.script" and 'SERIAL="MONO1-000077"' in m["params"]["script"] for m in sent)
+        assert any(m["method"] == "server.database.post_item" and m["params"].get("key") == "settings"
+                   and m["params"]["value"].get("device", {}).get("maker") == "Monolith GmbH" for m in sent)
+        page.screenshot(path=os.path.join(OUT, "4_einstellungen.png"), full_page=True)
+        assert not errors, errors
+
+        # 2) Zuschauer: keine Bedienelemente
+        h, sent = make_handler("zuschauer")
+        page, errors = new_page(b, h, viewport={"width": 1280, "height": 1100})
+        page.goto(url)
+        page.wait_for_function("document.querySelector('#print-file').textContent.includes('halterung')")
+        assert not page.is_visible("[data-action=pause]")
+        assert not page.is_visible("#console-form")
+        assert not page.is_visible("[data-gcode=G28]")
+        assert page.is_visible("#estop")
+        assert not page.is_visible("[data-tab=settings]")      # Admin-Bereich unsichtbar
+        page.click("#user-chip")
+        assert not page.is_visible("#user-pop-admin")
+        assert not errors, errors
+
+        # 3) Erststart: Assistent öffnet sich
+        h, sent = make_handler("admin", setup_done=False)
+        page, errors = new_page(b, h, viewport={"width": 1280, "height": 900})
+        page.goto(url)
+        page.wait_for_selector("#wizard[open]")
+        page.screenshot(path=os.path.join(OUT, "5_assistent_1.png"))
+        page.click("#wizard-next")
+        page.wait_for_selector("#wz-user")
+        page.click("#wizard-skip")
+        page.wait_for_selector("text=Selbsttest starten")
+        page.click("text=Selbsttest starten")
+        page.wait_for_selector("text=Bestanden")
+        page.screenshot(path=os.path.join(OUT, "6_assistent_selbsttest.png"))
+        assert any(m["method"] == "server.database.post_item" and m["params"]["value"]["name"] == "Werkstatt-Drucker" for m in sent)
+        assert not errors, errors
+
+        # 4) Anmeldung erforderlich, Handy
+        h, sent = make_handler("bediener", login_required=True)
+        page, errors = new_page(b, h, viewport={"width": 390, "height": 844}, device_scale_factor=2)
+        page.goto(url)
+        page.wait_for_selector("#login-dialog[open]")
+        page.screenshot(path=os.path.join(OUT, "7_login_mobil.png"))
+        page.fill("#login-user", "anna")
+        page.fill("#login-pass", "geheim123")
+        page.click("#login-form button")
+        page.wait_for_function("document.querySelector('#print-file').textContent.includes('halterung')", timeout=15000)
+        assert not page.is_visible("#login-dialog")
+        page.wait_for_timeout(500)
+        page.screenshot(path=os.path.join(OUT, "8_uebersicht_mobil.png"))
+        page.click("[data-tab=history]")
+        page.wait_for_selector("text=deckel_gross.gcode")
+        page.screenshot(path=os.path.join(OUT, "9_verlauf_mobil.png"))
+        # abgelaufenes Token: Upload muss sich selbst erneuern
+        page.evaluate("App.token = 'abgelaufen'")
+        n_before = len(UPLOADS)
+        page.click("[data-tab=files]")
+        page.set_input_files("#upload", files=[{"name": "test.gcode", "mimeType": "text/plain", "buffer": b"G28\n"}])
+        page.wait_for_function("document.querySelector('#toast').textContent.includes('Hochgeladen')", timeout=8000)
+        assert len(UPLOADS) == n_before + 1 and "test.gcode" in UPLOADS[-1]
+        page.reload()
+        page.wait_for_selector("#login-dialog[open]")              # nicht gemerkt -> erneut anmelden
+        page.fill("#login-user", "anna"); page.fill("#login-pass", "geheim123")
+        page.check("#login-remember")
+        page.click("#login-form button")
+        try:
+            page.wait_for_function("document.querySelector('#print-file').textContent.includes('halterung')", timeout=15000)
+        except Exception:
+            page.screenshot(path="/tmp/fail.png")
+            print("DBG", page.evaluate("[document.querySelector('#print-file').textContent, document.querySelector('#conn').textContent, document.querySelector('#login-dialog').open]"))
+            raise
+        page.click("#user-chip")
+        page.screenshot(path=os.path.join(OUT, "17_profilmenue_mobil.png"))
+        page.click("#user-pop-logout")
+        page.wait_for_selector("#login-dialog[open]")
+        assert not errors, errors
+
+        # 5) Kalibrierung: Input Shaper (1 Sensor) + Pressure Advance
+        h, sent = make_handler("admin")
+        page, errors = new_page(b, h, viewport={"width": 1280, "height": 1700})
+        page.on("dialog", lambda d: d.accept())
+        page.goto(url)
+        page.wait_for_function("document.querySelector('#print-file').textContent.includes('halterung')")
+        page.click("[data-tab=calib]")
+        page.wait_for_selector("text=MZV · 47,2 Hz")
+        assert page.is_disabled("#shaper-run")          # während eines Drucks gesperrt
+        for ws in h.sockets:
+            ws.send(json.dumps({"jsonrpc": "2.0", "method": "notify_status_update",
+                                "params": [{"print_stats": {"state": "standby", "filename": ""}}, 1]}))
+        page.wait_for_timeout(200)
+        page.click("#shaper-run")
+        page.wait_for_selector("#shaper-prompt:not([hidden])")
+        page.click("#shaper-prompt [data-ok]")
+        page.wait_for_function("document.querySelector('#shaper-prompt p').textContent.includes('Bett')")
+        page.click("#shaper-prompt [data-ok]")
+        page.wait_for_selector("#shaper-save-row:not([hidden])", timeout=10000)
+        assert page.locator(".shaper-axis").count() == 2
+        assert page.input_value("#shaper-accel") == "4200", page.input_value("#shaper-accel")
+        assert page.locator(".shaper-axis .chart.spectrum path.line").count() == 4
+        page.hover(".shaper-axis .spectrum >> nth=0", position={"x": 150, "y": 60})
+        page.screenshot(path=os.path.join(OUT, "10_input_shaper.png"), full_page=True)
+        page.click("#shaper-save")
+        page.wait_for_timeout(300)
+        scripts = [m["params"]["script"] for m in sent if m["method"] == "printer.gcode.script"]
+        assert "SHAPER_CALIBRATE AXIS=X NAME=monolith" in scripts and "SHAPER_CALIBRATE AXIS=Y NAME=monolith" in scripts
+        assert "MONOLITH_SET_ACCEL ACCEL=4200" in scripts and "SAVE_CONFIG" in scripts, scripts
+
+        # Pressure Advance – Druck nur, wenn nichts läuft: Status auf "standby"
+        page.click("#pa-print")
+        page.wait_for_selector("[data-pa-step='2']:not([hidden])")
+        assert UPLOADS and "SET_PRESSURE_ADVANCE ADVANCE=0.55" in UPLOADS[-1] and "PRINT_START BED=60 EXTRUDER=210 MATERIAL=PLA" in UPLOADS[-1]
+        assert any(m["method"] == "printer.print.start" and m["params"]["filename"] == "monolith_pa_pla.gcode" for m in sent)
+        for ws in h.sockets:
+            ws.send(json.dumps({"jsonrpc": "2.0", "method": "notify_status_update",
+                                "params": [{"print_stats": {"state": "complete", "filename": "monolith_pa_pla.gcode"}}, 1]}))
+        page.wait_for_selector("#pa-to-pick:not([disabled])")
+        page.click("#pa-to-pick")
+        page.click("#pa-preview .pa-row[data-i='11']")
+        assert "0,55" in page.text_content("#pa-selected")
+        page.screenshot(path=os.path.join(OUT, "11_pressure_advance.png"), full_page=True)
+        page.click("#pa-to-save")
+        page.click("#pa-save")
+        page.wait_for_timeout(300)
+        assert any(m["method"] == "printer.gcode.script" and m["params"]["script"] == "MONOLITH_SET_PA MATERIAL=PLA VALUE=0.55" for m in sent)
+        assert not errors, errors
+
+        # 6) Bettnetz-Karte
+        page.click("[data-tab=calib]")
+        page.wait_for_selector("#mesh-map .mesh-cell")
+        assert page.locator("#mesh-map .mesh-cell").count() == 25
+        assert page.locator("#mesh-advice li").count() == 4
+        assert "0,240" in page.text_content("#mesh-range"), page.text_content("#mesh-range")
+        page.hover("#mesh-map .mesh-cell >> nth=0")
+        page.screenshot(path=os.path.join(OUT, "12_bettnetz.png"), clip={"x": 0, "y": 0, "width": 1280, "height": 700})
+
+        # 7) Verwaltung: Konfiguration, Sicherungen, Updates, Diagnose
+        page.click("[data-tab=settings]")
+        page.wait_for_function("document.querySelector('#cfg-text').value.includes('kinematics')")
+        opts = page.eval_on_selector_all("#cfg-file option", "els => els.map(e => e.value)")
+        assert opts[0] == "printer.cfg" and "printer.cfg.bak-20261130" not in opts, opts
+        page.fill("#cfg-text", PRINTER_CFG.replace("max_accel: 5000", "max_accel: 5000\nfoo bar"))
+        page.click("#cfg-check")
+        assert "weder" in page.text_content("#cfg-issues")
+        page.fill("#cfg-text", PRINTER_CFG.replace("max_accel: 5000", "max_accel: 4200"))
+        page.click("#cfg-save")
+        page.wait_for_function("document.querySelector('#cfg-msg').textContent.includes('neuen Konfiguration')", timeout=15000)
+        assert any(m["method"] == "server.monolith.post_backups" and m["params"]["action"] == "create" for m in sent)
+        assert any(m["method"] == "printer.firmware_restart" for m in sent)
+        assert UPLOADS and "max_accel: 4200" in UPLOADS[-1] and 'name="root"' in UPLOADS[-1] and "config" in UPLOADS[-1]
+        page.select_option("#cfg-file", "moonraker.conf")
+        page.wait_for_selector("#cfg-ro:not([hidden])")
+        assert page.is_disabled("#cfg-save")
+        page.wait_for_selector("#updates li >> text=Update verfügbar")
+        assert page.locator("#backups li").count() == 2
+        page.click("#updates li:has-text('Klipper') button")
+        page.wait_for_function("document.querySelector('#upd-log').textContent.includes('Update Finished')")
+        assert any(m["method"] == "machine.update.upgrade" and m["params"] == {"name": "klipper"} for m in sent)
+        with page.expect_download() as dl:
+            page.click("#diag-run")
+        assert dl.value.suggested_filename == "monolith_diagnose_test.zip"
+        page.select_option("#cfg-file", "printer.cfg")
+        page.wait_for_timeout(400)
+        page.screenshot(path=os.path.join(OUT, "13_verwaltung.png"), full_page=True)
+        assert not errors, errors
+        b.close()
+    srv.shutdown()
+    print("UI-TEST OK")
+
+
+if __name__ == "__main__":
+    main()

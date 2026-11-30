@@ -1,0 +1,13 @@
+{
+  "name": "MonolithONE",
+  "short_name": "MonolithONE",
+  "description": "Steuerung für den MonolithONE 3D-Drucker",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#14161a",
+  "theme_color": "#14161a",
+  "lang": "de",
+  "icons": [
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
