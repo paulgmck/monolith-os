@@ -6,7 +6,7 @@
 const WIDGET_WIDTHS = [[2, "⅓"], [3, "½"], [4, "⅔"], [6, "Ganz"]];
 const WIDGET_HEIGHTS = [["auto", "Auto"], ["m", "Mittel"], ["l", "Groß"]];
 const WIDGET_DEFAULTS = {
-  print: { w: 4 }, objects: { w: 2 }, camera: { w: 2, h: "m" }, temps: { w: 2 }, motion: { w: 2 }, maintenance: { w: 2 }, console: { w: 6 },
+  print: { w: 3 }, objects: { w: 3 }, camera: { w: 3, h: "m" }, temps: { w: 3 }, motion: { w: 3 }, maintenance: { w: 3 }, console: { w: 6 },
   files: { w: 6 },
   stats: { w: 6 }, jobs: { w: 6 },
   "spool-active": { w: 2 }, "spool-list": { w: 4 }, materials: { w: 6 },

@@ -279,7 +279,7 @@ async function logout() {
 // =================================================================== Verbindungsablauf
 async function onOpen() {
   setConn("Verbinde …", "pill-warn");
-  const ident = { client_name: "MonolithONE App", version: "0.7.0", type: "web", url: "https://monolith.example" };
+  const ident = { client_name: "MonolithONE App", version: "0.8.0", type: "web", url: "https://monolith.example" };
   if (App.token) ident.access_token = App.token;
   try {
     await App.api.call("server.connection.identify", ident);
@@ -358,7 +358,7 @@ function applyTheme(mode) {
   $$("[data-theme-set]").forEach((b) => b.classList.toggle("active", b.dataset.themeSet === (mode || "auto")));
   const dark = mode === "dark" || (mode !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.content = dark ? "#1b2027" : "#eef1f5";
+  if (meta) meta.content = dark ? "#0b1015" : "#15202b";
   if (chart) chart.render();
   if (admin) { admin._meshKey = null; admin.renderMesh(); }
 }
@@ -427,20 +427,39 @@ function onNotify(method, params) {
 }
 
 // =================================================================== Übersicht
+const LAYER_BARS = 46;
+function renderLayers(progress, active) {
+  const box = $("#print-layers");
+  if (box.childElementCount !== LAYER_BARS) box.innerHTML = "<i></i>".repeat(LAYER_BARS);
+  const filled = active || progress >= 1 ? Math.round(progress * LAYER_BARS) : 0;
+  [...box.children].forEach((el, i) => el.classList.toggle("on", i < filled));
+  box.setAttribute("aria-label", `Fortschritt: ${Math.round(progress * 100)} %`);
+}
+
 function render() {
   const s = App.state;
   const ps = s.print_stats || {};
   const [label, cls] = STATE_LABEL[ps.state] || ["–", ""];
   const pill = $("#print-state");
   pill.textContent = label; pill.className = "pill " + cls;
-  $("#print-file").textContent = ps.filename || "Kein Druck aktiv";
+  $("#print-file").textContent = ps.filename ? ps.filename.replace(/\.gcode$/i, "") : "Kein Druck aktiv";
+  $("#print-file").title = ps.filename || "";
 
   const progress = (s.display_status && s.display_status.progress) || (s.virtual_sdcard && s.virtual_sdcard.progress) || 0;
   $("#progress-bar").style.width = (progress * 100).toFixed(1) + "%";
-  $("#progress-text").textContent = Math.round(progress * 100) + " %";
+  $("#progress-text").textContent = Math.round(progress * 100);
   const dur = ps.print_duration || 0;
+  const active0 = ps.state === "printing" || ps.state === "paused";
+  const remain = progress > 0.01 ? dur / progress - dur : null;
   $("#print-duration").textContent = fmtTime(dur);
-  $("#print-eta").textContent = progress > 0.01 ? fmtTime(dur / progress - dur) : "–";
+  $("#print-eta").textContent = remain != null && active0 ? fmtTime(remain) : "–";
+  $("#print-done-at").textContent = remain != null && active0
+    ? new Date(Date.now() + remain * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) : "–";
+  const info = ps.info || {};
+  $("#print-layer-wrap").hidden = !(active0 && info.total_layer);
+  if (info.total_layer) $("#print-layer").textContent = `${info.current_layer || 0} / ${info.total_layer}`;
+  $("#print-since").textContent = active0 && ps.total_duration ? `seit ${fmtTime(ps.total_duration)}` : "";
+  renderLayers(progress, active0);
   $("#print-filament").textContent = fmtMeters(ps.filament_used);
 
   for (const h of ["extruder", "heater_bed"]) {
@@ -849,7 +868,7 @@ function renderDeviceHeader() {
   }
   const dev = App.settings.device || {};
   $("#device-model").textContent = [dev.maker, m.model].filter(Boolean).join(" ") || "–";
-  $("#device-info").textContent = m.serial ? `SN ${m.serial}` : "–";
+  $("#device-info").textContent = [m.model, m.serial && m.serial !== "unbekannt" ? m.serial : ""].filter(Boolean).join(" · ") || "–";
   $("#device-info").title = m.software_version ? `Software ${m.software_version}` : "";
 }
 

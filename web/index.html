@@ -3,46 +3,36 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#1b2027">
+  <meta name="theme-color" content="#15202b">
   <title>MonolithONE</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <div class="app">
-  <aside class="sidebar">
-    <div class="brand">
-      <span class="logo" aria-hidden="true"></span>
-      <div class="brand-text">
-        <strong id="printer-name">MonolithONE</strong>
-        <small id="device-model">–</small>
-        <small id="device-info" class="muted">–</small>
+  <header class="appbar">
+    <div class="appbar-row">
+      <div class="brand">
+        <span class="logo" aria-hidden="true"></span>
+        <div class="brand-text">
+          <strong>monolithOS</strong>
+          <small><span id="printer-name">MonolithONE</span> <span id="device-model" class="sr-only">–</span></small>
+        </div>
       </div>
-    </div>
-    <nav class="tabs" role="tablist" aria-label="Bereiche">
-      <button role="tab" data-tab="overview" class="active"><svg class="nav-ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 3h6v8H3zM11 3h6v5h-6zM11 10h6v7h-6zM3 13h6v4H3z"/></svg><span>Übersicht</span></button>
-      <button role="tab" data-tab="files"><svg class="nav-ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 2h7l4 4v12H5z"/><path d="M12 2v4h4"/></svg><span>Dateien</span></button>
-      <button role="tab" data-tab="history"><svg class="nav-ico" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M10 6v4l3 2"/></svg><span>Verlauf</span></button>
-      <button role="tab" data-tab="spools"><svg class="nav-ico" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><circle cx="10" cy="10" r="2.5"/><path d="M10 3v4.5M10 12.5V17"/></svg><span>Spulen</span></button>
-      <button role="tab" data-tab="calib" data-need="bediener"><svg class="nav-ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 15l4-6 3 4 3-7 4 9"/><path d="M3 17h14"/></svg><span>Kalibrierung</span></button>
-      <button role="tab" data-tab="settings" data-need="admin"><svg class="nav-ico" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="2.6"/><path d="M10 2.5v2.2M10 15.3v2.2M2.5 10h2.2M15.3 10h2.2M4.7 4.7l1.6 1.6M13.7 13.7l1.6 1.6M4.7 15.3l1.6-1.6M13.7 6.3l1.6-1.6"/></svg><span>Admin</span></button>
-    </nav>
-  </aside>
-
-  <div class="main-col">
-    <header class="topbar">
-      <h1 id="page-title">Übersicht</h1>
-      <div class="machine-strip" aria-label="Druckerstatus">
-        <span id="strip-state" class="pill">–</span>
-        <span class="strip-item"><span class="swatch s1" aria-hidden="true"></span><span class="muted">Düse</span> <b id="strip-ext">–</b></span>
-        <span class="strip-item"><span class="swatch s2" aria-hidden="true"></span><span class="muted">Bett</span> <b id="strip-bed">–</b></span>
-        <span class="strip-item strip-progress" id="strip-progress-wrap" hidden><span class="mini-bar"><span id="strip-bar"></span></span><b id="strip-progress">0 %</b></span>
-      </div>
-      <div class="topbar-right">
-        <span id="conn" class="pill pill-off">Getrennt</span>
-        <button id="layout-edit" class="btn btn-small" type="button" aria-pressed="false" title="Widgets anordnen und Größe ändern">Anpassen</button>
+      <nav class="tabs" role="tablist" aria-label="Bereiche">
+        <button role="tab" data-tab="overview" class="active"><span>Übersicht</span></button>
+        <button role="tab" data-tab="files"><span>Dateien</span></button>
+        <button role="tab" data-tab="history"><span>Verlauf</span></button>
+        <button role="tab" data-tab="spools"><span>Spulen</span></button>
+        <button role="tab" data-tab="calib" data-need="bediener"><span>Kalibrierung</span></button>
+        <button role="tab" data-tab="settings" data-need="admin"><span>Admin</span></button>
+      </nav>
+      <div class="appbar-right">
+        <span id="device-info" class="appbar-device">–</span>
         <div class="user-menu">
           <button id="user-chip" class="avatar" type="button" aria-haspopup="true" aria-expanded="false" title="Konto und Darstellung">?</button>
           <div id="user-pop" class="user-pop" hidden>
@@ -60,9 +50,25 @@
             <button type="button" class="btn btn-small btn-warn" id="user-pop-logout">Abmelden</button>
           </div>
         </div>
-        <button id="estop" class="btn btn-danger" title="Not-Aus (M112)">NOT-AUS</button>
+        <button id="estop" class="btn btn-danger" title="Stoppt sofort alle Motoren und Heizungen (M112)">NOT-AUS</button>
       </div>
-    </header>
+    </div>
+  </header>
+
+  <div class="main-col">
+    <div class="pagebar">
+      <h1 id="page-title">Übersicht</h1>
+      <div class="machine-strip" aria-label="Druckerstatus">
+        <span id="strip-state" class="pill">–</span>
+        <span class="strip-item"><span class="swatch s1" aria-hidden="true"></span><span class="muted">Düse</span> <b id="strip-ext">–</b></span>
+        <span class="strip-item"><span class="swatch s2" aria-hidden="true"></span><span class="muted">Bett</span> <b id="strip-bed">–</b></span>
+        <span class="strip-item strip-progress" id="strip-progress-wrap" hidden><span class="mini-bar"><span id="strip-bar"></span></span><b id="strip-progress">0 %</b></span>
+      </div>
+      <div class="pagebar-right">
+        <span id="conn" class="pill pill-off">Getrennt</span>
+        <button id="layout-edit" class="btn btn-small" type="button" aria-pressed="false" title="Widgets anordnen und Größe ändern">Anpassen</button>
+      </div>
+    </div>
 
   <main>
     <div id="klippy-banner" class="banner" role="alert" hidden>
@@ -73,22 +79,27 @@
     </div>
     <!-- ============================================================ Übersicht -->
     <section id="tab-overview" class="tab grid">
-      <section data-widget="print" data-title="Druck" class="card widget">
-        <div class="card-head">
-          <h2>Druck</h2>
-          <span id="print-state" class="pill">–</span>
-        </div>
-        <div class="print-head">
-          <div class="print-thumb" id="print-thumb" hidden><img alt=""></div>
-          <p id="print-file" class="muted">Kein Druck aktiv</p>
-        </div>
-        <div class="progress"><div id="progress-bar"></div></div>
-        <div class="stats">
-          <div><span class="label">Fortschritt</span><span id="progress-text">0 %</span></div>
-          <div><span class="label">Druckzeit</span><span id="print-duration">0:00</span></div>
-          <div><span class="label">Restzeit (ca.)</span><span id="print-eta">–</span></div>
-          <div><span class="label">Filament</span><span id="print-filament">0 m</span></div>
-        </div>
+      <section data-widget="print" data-title="Druck" class="card widget card-hero">
+        <div class="hero">
+          <div class="hero-layers" id="print-layers" role="img" aria-label="Fortschritt: 0 %"></div>
+          <div class="hero-body">
+            <div class="hero-top">
+              <span id="print-state" class="pill">–</span>
+              <span id="print-since" class="muted small"></span>
+            </div>
+            <div class="print-head">
+              <div class="print-thumb" id="print-thumb" hidden><img alt=""></div>
+              <h2 id="print-file" class="hero-file">Kein Druck aktiv</h2>
+            </div>
+            <p class="hero-pct"><span id="progress-text">0</span><small>%</small></p>
+            <div class="progress hero-progress"><div id="progress-bar"></div></div>
+            <dl class="stats">
+              <div id="print-layer-wrap" hidden><dt class="label">Schicht</dt><dd id="print-layer">–</dd></div>
+              <div><dt class="label">Noch</dt><dd id="print-eta">–</dd></div>
+              <div><dt class="label">Fertig um</dt><dd id="print-done-at">–</dd></div>
+              <div><dt class="label">Druckzeit</dt><dd id="print-duration">0:00</dd></div>
+              <div><dt class="label">Filament</dt><dd id="print-filament">0 m</dd></div>
+            </dl>
         <div id="pause-panel" class="pause-panel" hidden role="status">
           <p><b id="pause-title">Pausiert</b><br><span id="pause-text" class="small"></span></p>
           <div class="row tight" data-need="bediener">
@@ -100,9 +111,11 @@
         <div id="print-babystep" data-babystep hidden></div>
         <div id="fil-sensor" class="row tight fil-sensor" hidden></div>
         <div class="row" data-need="bediener">
-          <button class="btn" data-action="pause">Pause</button>
-          <button class="btn" data-action="resume">Fortsetzen</button>
-          <button class="btn btn-warn" data-action="cancel">Abbrechen</button>
+          <button class="btn btn-primary" data-action="pause">Pause</button>
+          <button class="btn btn-primary" data-action="resume">Fortsetzen</button>
+          <button class="btn btn-ghost" data-action="cancel">Abbrechen</button>
+        </div>
+          </div>
         </div>
       </section>
 

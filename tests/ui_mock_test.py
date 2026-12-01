@@ -30,7 +30,8 @@ def temp_store():
 
 
 STATUS = {
-    "print_stats": {"state": "printing", "filename": "halterung_v3.gcode", "print_duration": 2712, "filament_used": 4380},
+    "print_stats": {"state": "printing", "filename": "halterung_v3.gcode", "print_duration": 2712, "total_duration": 2790, "filament_used": 4380,
+                    "info": {"current_layer": 38, "total_layer": 92}},
     "display_status": {"progress": 0.42}, "virtual_sdcard": {"progress": 0.42},
     "extruder": {"temperature": 209.6, "target": 210, "pressure_advance": 0.45}, "heater_bed": {"temperature": 59.8, "target": 60},
     "toolhead": {"position": [112.4, 87.1, 4.2, 0], "homed_axes": "xyz", "max_accel": 5000},
