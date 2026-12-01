@@ -34,7 +34,8 @@ STATUS = {
                     "info": {"current_layer": 38, "total_layer": 92}},
     "display_status": {"progress": 0.42}, "virtual_sdcard": {"progress": 0.42},
     "extruder": {"temperature": 209.6, "target": 210, "pressure_advance": 0.45}, "heater_bed": {"temperature": 59.8, "target": 60},
-    "toolhead": {"position": [112.4, 87.1, 4.2, 0], "homed_axes": "xyz", "max_accel": 5000},
+    "toolhead": {"position": [112.4, 87.1, 4.2, 0], "homed_axes": "xyz", "max_accel": 5000,
+                 "axis_minimum": [-2, -2, -2, 0], "axis_maximum": [235, 235, 250, 0]},
     "monolith": {"model": "MonolithONE", "serial": "MONO1-000042", "software_version": "0.2.0",
                  "bed_size": [220, 220], "selftest_state": "passed", "selftest_messages": ["extruder: OK (22.1 °C)"],
                  "accel_mode": "single", "accel_chips": ["adxl345"], "shaper_exports": {}},
@@ -683,6 +684,23 @@ def main():
                 "print_stats": {"state": "complete"}, "filament_switch_sensor filament": {"filament_detected": True}}, 1]}))
         page.wait_for_selector("#pause-panel", state="hidden")
         assert page.is_hidden("[data-widget=objects]")
+        # Geschwindigkeit/Fluss und Position anfahren (Druck ist fertig)
+        page.fill("#f-speed", "150"); page.press("#f-speed", "Enter")
+        page.click("[data-factor=flow] [data-fstep='1']")
+        page.wait_for_timeout(200)
+        scripts = [m["params"]["script"] for m in sent if m["method"] == "printer.gcode.script"]
+        assert "M220 S150" in scripts and "M221 S101" in scripts, scripts[-5:]
+        page.fill("#goto-x", "100"); page.fill("#goto-z", "300")
+        page.click("#goto-form button[type=submit]")
+        page.wait_for_timeout(200)
+        assert not any("G1 X100" in x for x in [m["params"]["script"] for m in sent if m["method"] == "printer.gcode.script"])   # Z außerhalb
+        page.fill("#goto-z", "20")
+        page.click("#goto-form button[type=submit]")
+        page.wait_for_timeout(200)
+        assert any("G1 X100.0 Z20.0 F1200" in m["params"]["script"] or "G1 X100 Z20 F1200" in m["params"]["script"]
+                   for m in sent if m["method"] == "printer.gcode.script"), [m["params"]["script"] for m in sent if m["method"] == "printer.gcode.script"][-3:]
+        page.locator("[data-widget=motion]").screenshot(path=os.path.join(OUT, "21_position.png"))
+        page.locator("[data-widget=print]").screenshot(path=os.path.join(OUT, "22_geschwindigkeit.png"))
         # Materialprofile
         page.click("[data-tab=spools]")
         page.wait_for_selector("#materials tr[data-mat=petg]")

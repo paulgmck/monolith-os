@@ -600,3 +600,21 @@ dialog h2 { font-size: 1.1rem; }
 .slicer-help { border-top: 1px solid var(--line); padding: 8px 0; }
 .slicer-help summary { cursor: pointer; font-weight: 600; }
 .slicer-help ol { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 4px; }
+
+/* ---------------------------------------------------------------- Geschwindigkeit/Fluss, Position */
+.factors { display: grid; gap: 10px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.factor { display: grid; grid-template-columns: 120px minmax(0, 1fr); align-items: center; gap: 10px; }
+.factor-ctl { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.factor-ctl input[type=range] { flex: 1; min-width: 60px; accent-color: var(--accent); }
+.factor-num { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.factor-num input { width: 76px; text-align: right; font-variant-numeric: tabular-nums; -moz-appearance: textfield; }
+.factor-num input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.factor.is-changed .label { color: var(--text); font-weight: 600; }
+@container (max-width: 520px) { .factor { grid-template-columns: 1fr; gap: 4px; } }
+.goto { display: grid; gap: 6px; margin: 12px 0 4px; }
+.goto-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; gap: 8px; align-items: end; }
+.goto-fields label { display: grid; gap: 3px; font-size: .8rem; color: var(--muted); }
+.goto-fields label span { display: flex; justify-content: space-between; }
+.goto-fields label i { font-style: normal; }
+.goto-fields input { width: 100%; min-width: 0; }
+@media (max-width: 560px) { .goto-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); } .goto-fields .btn { grid-column: 1 / -1; } }

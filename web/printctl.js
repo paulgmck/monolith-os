@@ -339,8 +339,79 @@ class PrintControls {
         : "";
   }
 
+  // ================================================================ Geschwindigkeit & Fluss
+  bindFactors() {
+    const F = { speed: { cmd: "M220", min: 10, max: 300 }, flow: { cmd: "M221", min: 50, max: 150 } };
+    document.querySelectorAll("[data-factor]").forEach((box) => {
+      const kind = box.dataset.factor, f = F[kind];
+      const range = box.querySelector("input[type=range]"), num = box.querySelector("input[type=number]");
+      const apply = (v) => {
+        v = Math.round(Math.min(f.max, Math.max(f.min, +v)));
+        if (!isFinite(v)) return;
+        range.value = num.value = v;
+        this.factorEdit[kind] = Date.now();
+        this.send(`${f.cmd} S${v}`);
+      };
+      range.oninput = () => { num.value = range.value; this.factorEdit[kind] = Date.now(); };
+      range.onchange = () => apply(range.value);
+      num.onchange = () => apply(num.value);
+      box.querySelectorAll("[data-fstep]").forEach((b) => (b.onclick = () => apply(+num.value + +b.dataset.fstep)));
+    });
+  }
+
+  renderFactors() {
+    const gm = App.state.gcode_move || {};
+    const vals = { speed: gm.speed_factor, flow: gm.extrude_factor };
+    for (const [kind, v] of Object.entries(vals)) {
+      const box = document.querySelector(`[data-factor="${kind}"]`);
+      if (!box || v == null) continue;
+      if (Date.now() - (this.factorEdit[kind] || 0) < 1500) continue;     // gerade bedient
+      if (box.contains(document.activeElement)) continue;
+      const pct = Math.round(v * 100);
+      box.querySelector("input[type=range]").value = pct;
+      box.querySelector("input[type=number]").value = pct;
+      box.classList.toggle("is-changed", pct !== 100);
+    }
+  }
+
+  // ================================================================ Position anfahren
+  gotoPosition() {
+    const th = App.state.toolhead || {};
+    const homed = th.homed_axes || "";
+    const min = th.axis_minimum || [0, 0, 0], max = th.axis_maximum || [999, 999, 999];
+    const parts = [], missing = [];
+    ["x", "y", "z"].forEach((ax, i) => {
+      const raw = this.q(`#goto-${ax}`).value.replace(",", ".");
+      if (raw === "") return;
+      const v = +raw;
+      if (!isFinite(v)) return;
+      if (!homed.includes(ax)) { missing.push(ax.toUpperCase()); return; }
+      if (v < min[i] || v > max[i]) { parts.push(null); App.toast(`${ax.toUpperCase()} muss zwischen ${min[i]} und ${max[i]} mm liegen`, true); return; }
+      parts.push(`${ax.toUpperCase()}${v}`);
+    });
+    if (missing.length) { App.toast(`${missing.join(", ")} ist nicht referenziert – erst „⌂ Alle“`, true); return; }
+    if (!parts.length || parts.includes(null)) return;
+    if (this.printing()) { App.toast("Während eines Drucks nicht möglich", true); return; }
+    const z = parts.some((p) => p.startsWith("Z"));
+    this.send(`SAVE_GCODE_STATE NAME=_goto\nG90\nG1 ${parts.join(" ")} F${z ? 1200 : 6000}\nRESTORE_GCODE_STATE NAME=_goto`);
+    ["x", "y", "z"].forEach((ax) => (this.q(`#goto-${ax}`).value = ""));
+  }
+
+  renderGoto() {
+    const gp = (App.state.gcode_move || {}).gcode_position || (App.state.toolhead || {}).position;
+    if (!gp) return;
+    ["x", "y", "z"].forEach((ax, i) => {
+      const el = this.q(`#goto-cur-${ax}`);
+      if (el) el.textContent = `[${(+gp[i]).toFixed(ax === "z" ? 3 : 2).replace(".", ",")}]`;
+    });
+  }
+
   // ================================================================ gemeinsam
   bind() {
+    this.factorEdit = {};
+    this.bindFactors();
+    const gf = this.q("#goto-form");
+    if (gf) gf.onsubmit = (e) => { e.preventDefault(); this.gotoPosition(); };
     const fl = this.q("#fl-print");
     if (fl) fl.onclick = () => this.printFirstLayer();
     document.querySelectorAll("[data-fil]").forEach((b) => (b.onclick = () => this.filament(b.dataset.fil, b.dataset.filSelect)));
@@ -352,6 +423,8 @@ class PrintControls {
     this.renderObjects();
     this.renderPause();
     this.renderFirstLayer();
+    this.renderFactors();
+    this.renderGoto();
     const z = this.zOffset(), printing = this.printing();
     this.baby.forEach((b) => b.render(z, printing));
     const pb = this.q("#print-babystep");
