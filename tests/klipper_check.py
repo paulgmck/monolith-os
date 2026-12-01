@@ -156,7 +156,11 @@ gcode:
                  "MONOLITH_SET_START SOAK=0.01 WIPE=1 WIPE_X0=30 WIPE_X1=60 WIPE_Y=210 WIPE_Z=1 WIPE_COUNT=2 PURGE=left PURGE_LEN=150 PURGE_E=12\n"
                  "PRINT_START MATERIAL=PLA\n" + W("z", "0.6") + W("reason", "userstart") + "PRINT_END\n"
                  "MONOLITH_SET_START PURGE=off WIPE=0\nPRINT_START\n" + W("reason", "userstart") + "PRINT_END\n" + W("reason", "")
-                 + "MONOLITH_SET_START PURGE=adaptive\nPRINT_START\n" + W("z", "0.6") + "PRINT_END\n")
+                 + "MONOLITH_SET_START PURGE=adaptive\nPRINT_START\n" + W("z", "0.6") + "PRINT_END\n"
+                 # Testlauf der App: gedachtes Teil in der Bettmitte -> adaptives Netz
+                 + "MONOLITH_SET_MESH MODE=adaptive\nEXCLUDE_OBJECT_DEFINE RESET=1\n"
+                 "EXCLUDE_OBJECT_DEFINE NAME=testlauf CENTER=110,110 POLYGON=[[90,90],[130,90],[130,130],[90,130]]\n"
+                 "PRINT_START MATERIAL=PLA\n_ERWARTE_NETZ ART=adaptiv\nPRINT_END\nEXCLUDE_OBJECT_DEFINE RESET=1\n")
     sensor_cfg = open(os.path.join(ROOT, "config", "optional", "monolith_filament_sensor.cfg")).read()
     sensor = ("MONOLITH_SET_MESH MODE=off\nSET_FILAMENT_SENSOR SENSOR=filament ENABLE=0\nPRINT_START\nG1 X50 Y50 Z3 F6000\n"
               "PAUSE REASON=runout\nRESUME\n" + W("paused", "0") + "PRINT_END\n")

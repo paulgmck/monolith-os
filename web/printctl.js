@@ -580,8 +580,15 @@ class PrintControls {
   testStart() {
     if (this.printing()) { App.toast("Es läuft gerade ein Druck", true); return; }
     const mat = this.currentMaterial().toUpperCase();
-    if (!confirm(`Startablauf jetzt einmal ausführen (Material ${mat})?\n\nDer Drucker heizt auf, referenziert, misst und druckt die Reinigungslinie. Danach schaltet er wieder ab.`)) return;
-    this.send(`PRINT_START MATERIAL=${mat}\nPRINT_END`).then(() => App.toast("Testlauf gestartet"));
+    if (!confirm(`Startablauf jetzt einmal ausführen (Material ${mat})?\n\nDer Drucker heizt auf, referenziert, misst und druckt die Reinigungslinie. Für das adaptive Netz und die Reinigungslinie wird ein 40 × 40 mm großes Test-Teil in der Bettmitte angenommen. Danach schaltet er wieder ab.`)) return;
+    // Ohne Datei gibt es keine Objektdaten – ein gedachtes Teil in der Bettmitte,
+    // damit "adaptiv" (Netz und Reinigungslinie) wie bei einem echten Druck läuft.
+    const th = App.state.toolhead || {};
+    const mx = th.axis_maximum || [220, 220], mn = th.axis_minimum || [0, 0];
+    const cx = Math.round((Math.max(mn[0], 0) + mx[0]) / 2), cy = Math.round((Math.max(mn[1], 0) + mx[1]) / 2);
+    const poly = `[[${cx - 20},${cy - 20}],[${cx + 20},${cy - 20}],[${cx + 20},${cy + 20}],[${cx - 20},${cy + 20}]]`;
+    this.send(`EXCLUDE_OBJECT_DEFINE RESET=1\nEXCLUDE_OBJECT_DEFINE NAME=testlauf CENTER=${cx},${cy} POLYGON=${poly}\n` +
+              `PRINT_START MATERIAL=${mat}\nPRINT_END\nEXCLUDE_OBJECT_DEFINE RESET=1`).then(() => App.toast("Testlauf gestartet"));
   }
 
   bindStart() {
