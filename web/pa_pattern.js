@@ -6,8 +6,10 @@
 "use strict";
 
 const PA_PRESETS = {
-  // Weitere Materialien später ergänzen (PETG, TPU, …)
   PLA: { label: "PLA", nozzle: 210, bed: 60 },
+  PETG: { label: "PETG", nozzle: 240, bed: 80 },
+  ABS: { label: "ABS", nozzle: 250, bed: 100 },
+  TPU: { label: "TPU", nozzle: 225, bed: 50 },
 };
 const PA_DRIVES = {
   bowden: { label: "Bowden (z. B. Ender 3 V2 Neo)", start: 0, step: 0.05, count: 21 },

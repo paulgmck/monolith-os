@@ -1,0 +1,356 @@
+/* monolithOS – Komfort beim Drucken:
+ *   Materialprofile · Objekte überspringen · Pause/Filamentwechsel · Z-Offset live · Erste-Schicht-Test
+ */
+"use strict";
+
+const MAT_FIELDS = [
+  { key: "extruder", label: "Düse", unit: "°C", min: 150, max: 300, step: 5 },
+  { key: "bed", label: "Bett", unit: "°C", min: 0, max: 120, step: 5 },
+  { key: "fan", label: "Lüfter max.", unit: "%", min: 0, max: 100, step: 5 },
+  { key: "retract", label: "Rückzug", unit: "mm", min: 0, max: 10, step: 0.1 },
+  { key: "retract_speed", label: "Rückzug", unit: "mm/s", min: 5, max: 100, step: 5 },
+];
+const PAUSE_TEXT = {
+  runout: ["Filament leer", "Neues Filament einlegen: erst entladen, dann laden, dann fortsetzen."],
+  filament_change: ["Filamentwechsel", "Der Slicer hat einen Farbwechsel angefordert. Entladen, neue Farbe laden, fortsetzen."],
+  user: ["Pausiert", "Der Druckkopf ist geparkt. Beim Fortsetzen heizt der Drucker bei Bedarf wieder auf."],
+};
+const fmtNum = (v, d = 2) => String(+(+v).toFixed(d)).replace(".", ",");
+const sgn = (v) => (v > 0 ? "+" : v < 0 ? "−" : "±") + Math.abs(v).toFixed(3).replace(".", ",");
+
+/** Feinstellung des Z-Offsets (Babystep). Mehrfach verwendbar. */
+class Babystep {
+  constructor(el, ctl) {
+    this.el = el; this.ctl = ctl;
+    el.classList.add("babystep");
+    el.innerHTML = `
+      <div class="babystep-now"><span class="label">Z-Offset</span><b class="mono" data-zoff>±0,000 mm</b></div>
+      <div class="babystep-keys" role="group" aria-label="Düse näher oder weiter weg">
+        <button class="btn" data-z="-0.05" title="Düse 0,05 mm näher ans Bett">−0,05</button>
+        <button class="btn" data-z="-0.01" title="Düse 0,01 mm näher ans Bett">−0,01</button>
+        <button class="btn" data-z="0.01" title="Düse 0,01 mm weiter weg">+0,01</button>
+        <button class="btn" data-z="0.05" title="Düse 0,05 mm weiter weg">+0,05</button>
+      </div>
+      <div class="babystep-foot">
+        <span class="muted small" data-zhint>− näher ans Bett · + weiter weg</span>
+        <button class="btn btn-small" data-zreset>Zurücksetzen</button>
+        <button class="btn btn-small btn-primary" data-zsave>Dauerhaft speichern</button>
+      </div>`;
+    el.querySelectorAll("[data-z]").forEach((b) => (b.onclick = () => this.ctl.adjustZ(+b.dataset.z)));
+    el.querySelector("[data-zreset]").onclick = () => this.ctl.send("SET_GCODE_OFFSET Z=0 MOVE=1");
+    el.querySelector("[data-zsave]").onclick = () => this.ctl.saveZ();
+  }
+
+  render(z, printing) {
+    this.el.querySelector("[data-zoff]").textContent = sgn(z) + " mm";
+    const changed = Math.abs(z) > 0.0005;
+    this.el.querySelector("[data-zreset]").hidden = !changed;
+    const save = this.el.querySelector("[data-zsave]");
+    save.hidden = !changed;
+    save.disabled = printing;
+    save.title = printing ? "Speichern geht nach dem Druck (Klipper startet dafür neu)" : "";
+    this.el.querySelector("[data-zhint]").textContent = changed
+      ? (printing ? "Gilt jetzt. Nach dem Druck dauerhaft speichern." : "Noch nicht gespeichert – geht beim Neustart verloren.")
+      : "− näher ans Bett · + weiter weg";
+  }
+}
+
+class PrintControls {
+  constructor() {
+    this.cfg = {};
+    this.baby = [...document.querySelectorAll("[data-babystep]")].map((el) => new Babystep(el, this));
+    this.matKey = null;
+    this.objKey = null;
+    this.dirtyRows = new Set();
+    this.bind();
+  }
+
+  send(script) { return App.api.gcode(script).catch((e) => App.toast(e.message, true)); }
+  q(sel) { return document.querySelector(sel); }
+  printing() { const st = (App.state.print_stats || {}).state; return st === "printing" || st === "paused"; }
+
+  // ================================================================ Materialprofile
+  defaults() { return ((App.state["gcode_macro _MONOLITH_MATERIALS"] || {}).defaults) || {}; }
+  vars() { return ((App.state.save_variables || {}).variables) || {}; }
+  materials() { return Object.keys(this.defaults()); }
+  profile(mat) {
+    const d = this.defaults()[mat] || {}, v = this.vars(), p = {};
+    for (const f of MAT_FIELDS) p[f.key] = v[`mat_${mat}_${f.key}`] != null ? +v[`mat_${mat}_${f.key}`] : d[f.key];
+    p.pa = v["pa_" + mat];
+    return p;
+  }
+  currentMaterial() { return ((App.state["gcode_macro _MONOLITH_STATE"] || {}).material) || this.vars().loaded_material || "pla"; }
+
+  renderMaterials() {
+    const box = this.q("#materials");
+    if (!box) return;
+    const mats = this.materials();
+    const key = JSON.stringify([this.defaults(), Object.entries(this.vars()).filter(([k]) => /^(mat_|pa_)/.test(k)), this.currentMaterial(), App.can("bediener")]);
+    if (key === this.matKey) return;
+    if (box.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return;
+    this.matKey = key;
+    if (!mats.length) { box.innerHTML = '<p class="muted">Materialprofile kommen mit monolith_macros.cfg – nach dem Update Klipper neu starten.</p>'; return; }
+    const edit = App.can("bediener");
+    const cur = this.currentMaterial();
+    box.innerHTML = `<table class="mat-table">
+      <thead><tr><th>Material</th>${MAT_FIELDS.map((f) => `<th>${f.label} <span class="muted">${f.unit}</span></th>`).join("")}<th>PA</th><th></th></tr></thead>
+      <tbody>${mats.map((m) => {
+        const p = this.profile(m), d = this.defaults()[m];
+        const custom = MAT_FIELDS.some((f) => +p[f.key] !== +d[f.key]);
+        return `<tr data-mat="${m}">
+          <th scope="row"><b>${m.toUpperCase()}</b>${m === cur ? ' <span class="pill pill-ok">aktiv</span>' : ""}${custom ? ' <span class="pill">angepasst</span>' : ""}</th>
+          ${MAT_FIELDS.map((f) => `<td><input type="number" data-k="${f.key}" min="${f.min}" max="${f.max}" step="${f.step}" value="${p[f.key]}"
+            aria-label="${m.toUpperCase()} ${f.label} in ${f.unit}" ${edit ? "" : "disabled"}></td>`).join("")}
+          <td class="mono">${p.pa != null ? fmtNum(p.pa, 4) : '<span class="muted" title="Unter Kalibrierung → Pressure Advance ermitteln">–</span>'}</td>
+          <td class="mat-actions">${edit ? `<button class="btn btn-small btn-primary" data-mat-save disabled>Speichern</button>
+            <button class="btn btn-small" data-mat-reset ${custom ? "" : "hidden"}>Werkseinstellung</button>` : ""}</td>
+        </tr>`;
+      }).join("")}</tbody></table>`;
+    box.querySelectorAll("tr[data-mat]").forEach((tr) => {
+      const m = tr.dataset.mat;
+      tr.querySelectorAll("input").forEach((i) => (i.oninput = () => { tr.querySelector("[data-mat-save]").disabled = false; }));
+      const save = tr.querySelector("[data-mat-save]");
+      if (save) save.onclick = () => this.saveMaterial(m, Object.fromEntries([...tr.querySelectorAll("input")].map((i) => [i.dataset.k, i.value])));
+      const reset = tr.querySelector("[data-mat-reset]");
+      if (reset) reset.onclick = () => this.saveMaterial(m, this.defaults()[m], true);
+    });
+    this.renderMaterialSelects();
+  }
+
+  async saveMaterial(mat, values, reset) {
+    const parts = [];
+    for (const f of MAT_FIELDS) {
+      const v = parseFloat(String(values[f.key]).replace(",", "."));
+      if (!isFinite(v) || v < f.min || v > f.max) { App.toast(`${f.label}: ${f.min}–${f.max} ${f.unit}`, true); return; }
+      parts.push(`${f.key.toUpperCase()}=${v}`);
+    }
+    try {
+      await App.api.gcode(`MONOLITH_SET_MATERIAL MATERIAL=${mat} ${parts.join(" ")}`);
+      this.matKey = null;
+      App.toast(reset ? `${mat.toUpperCase()}: Werkseinstellung wiederhergestellt` : `Materialprofil ${mat.toUpperCase()} gespeichert`);
+    } catch (e) { App.toast(e.message, true); }
+  }
+
+  /** Auswahlfelder (Laden/Entladen, Pause) und Temperatur-Schnellwahl aus den Profilen. */
+  renderMaterialSelects() {
+    const mats = this.materials();
+    if (!mats.length) return;
+    const cur = this.vars().loaded_material || this.currentMaterial();
+    document.querySelectorAll("[data-mat-select]").forEach((sel) => {
+      const keep = sel.value || cur;
+      sel.innerHTML = mats.map((m) => `<option value="${m}">${m.toUpperCase()} · ${this.profile(m).extruder} °C</option>`).join("");
+      sel.value = mats.includes(keep) ? keep : mats[0];
+    });
+    const pre = this.q("#temp-presets");
+    if (pre) {
+      pre.innerHTML = mats.map((m) => { const p = this.profile(m); return `<button class="btn" data-mat-preset="${m}">${m.toUpperCase()} ${p.extruder}/${p.bed}</button>`; }).join("") +
+        '<button class="btn" data-mat-preset="off">Aus</button>';
+      pre.querySelectorAll("[data-mat-preset]").forEach((b) => (b.onclick = () => {
+        const p = b.dataset.matPreset === "off" ? { extruder: 0, bed: 0 } : this.profile(b.dataset.matPreset);
+        this.send(`SET_HEATER_TEMPERATURE HEATER=extruder TARGET=${p.extruder}\nSET_HEATER_TEMPERATURE HEATER=heater_bed TARGET=${p.bed}`);
+      }));
+    }
+  }
+
+  filament(action, sel) {
+    const mat = (this.q(sel) || {}).value;
+    const cmd = action === "load" ? "LOAD_FILAMENT" : "UNLOAD_FILAMENT";
+    App.toast(`${action === "load" ? "Laden" : "Entladen"}: Düse heizt auf ${mat ? this.profile(mat).extruder + " °C" : ""} …`);
+    return this.send(`${cmd}${mat ? " MATERIAL=" + mat.toUpperCase() : ""}`);
+  }
+
+  // ================================================================ Objekte überspringen
+  renderObjects() {
+    const card = this.q('[data-widget="objects"]');
+    if (!card) return;
+    const eo = App.state.exclude_object || {};
+    const objects = eo.objects || [];
+    const excluded = new Set(eo.excluded_objects || []);
+    const active = this.printing();
+    card.hidden = !(active && objects.length);
+    if (card.hidden) { this.objKey = null; return; }
+    const map = this.q("#objects-map");
+    const key = JSON.stringify([objects.map((o) => o.name), [...excluded], eo.current_object, map.clientWidth, App.can("bediener")]);
+    if (key === this.objKey) return;
+    this.objKey = key;
+    const th = App.state.toolhead || {};
+    const m = App.state.monolith || {};
+    const bed = (th.axis_maximum && [th.axis_maximum[0], th.axis_maximum[1]]) || m.bed_size || [235, 235];
+    const avail = map.clientWidth || 300, pad = 6;
+    const scale = Math.min((avail - 2 * pad) / bed[0], 260 / bed[1]);
+    const W = bed[0] * scale + 2 * pad, H = bed[1] * scale + 2 * pad;
+    const X = (x) => pad + x * scale, Y = (y) => pad + (bed[1] - y) * scale;
+    const edit = App.can("bediener");
+    const left = objects.filter((o) => !excluded.has(o.name)).length;
+    const parts = [`<rect class="plan-bed" x="${pad}" y="${pad}" width="${bed[0] * scale}" height="${bed[1] * scale}" rx="6"/>`];
+    for (const o of objects) {
+      if (!o.polygon || !o.polygon.length) continue;
+      const cls = excluded.has(o.name) ? "obj-excluded" : o.name === eo.current_object ? "obj-current" : "obj";
+      parts.push(`<polygon class="${cls}${edit && !excluded.has(o.name) ? " obj-click" : ""}" data-obj="${escapeHtml(o.name)}"
+        points="${o.polygon.map(([x, y]) => `${X(x)},${Y(y)}`).join(" ")}"><title>${escapeHtml(o.name)}</title></polygon>`);
+    }
+    map.innerHTML = `<svg class="plan-svg" viewBox="0 0 ${W} ${H}" style="width:${W}px;height:${H}px" role="img"
+      aria-label="Druckbett mit ${objects.length} Objekten, ${excluded.size} übersprungen">${parts.join("")}</svg>`;
+    const list = this.q("#objects-list");
+    list.innerHTML = objects.map((o) => {
+      const ex = excluded.has(o.name), cur = o.name === eo.current_object;
+      return `<li class="${ex ? "is-excluded" : ""}">
+        <span class="obj-dot ${ex ? "obj-excluded" : cur ? "obj-current" : "obj"}"></span>
+        <span class="obj-name">${escapeHtml(o.name)}</span>
+        ${ex ? '<span class="muted small">übersprungen</span>' : cur ? '<span class="pill">wird gedruckt</span>' : ""}
+        ${edit && !ex ? `<button class="btn btn-small" data-obj="${escapeHtml(o.name)}">Überspringen</button>` : ""}</li>`;
+    }).join("");
+    this.q("#objects-count").textContent = `${left} von ${objects.length}`;
+    card.querySelectorAll("[data-obj]").forEach((el) => {
+      if (el.tagName === "polygon" && !el.classList.contains("obj-click")) return;
+      el.onclick = () => this.excludeObject(el.dataset.obj, left);
+    });
+  }
+
+  excludeObject(name, left) {
+    if (left <= 1) {
+      if (!confirm(`„${name}“ ist das letzte Objekt. Überspringen beendet den Druck praktisch – lieber „Abbrechen“ verwenden?\n\nTrotzdem überspringen?`)) return;
+    } else if (!confirm(`„${name}“ ab sofort nicht mehr drucken?\n\nDas lässt sich nicht rückgängig machen.`)) return;
+    const n = /\s/.test(name) ? `"${name}"` : name;
+    this.send(`EXCLUDE_OBJECT NAME=${n}`).then(() => App.toast(`„${name}“ wird übersprungen`));
+  }
+
+  // ================================================================ Pause & Filament-Sensor
+  renderPause() {
+    const ps = App.state.print_stats || {};
+    const st = App.state["gcode_macro _MONOLITH_STATE"] || {};
+    const panel = this.q("#pause-panel");
+    const paused = ps.state === "paused";
+    panel.hidden = !paused;
+    if (paused) {
+      const [title, text] = PAUSE_TEXT[st.pause_reason] || PAUSE_TEXT.user;
+      this.q("#pause-title").textContent = title;
+      this.q("#pause-text").textContent = text;
+      panel.classList.toggle("is-alert", st.pause_reason === "runout");
+    }
+    const sensor = App.state["filament_switch_sensor filament"];
+    const fs = this.q("#fil-sensor");
+    fs.hidden = !sensor;
+    if (sensor) {
+      const on = sensor.enabled !== false;
+      fs.innerHTML = `<span class="label">Filament-Sensor</span>
+        <span class="pill ${!on ? "" : sensor.filament_detected ? "pill-ok" : "pill-warn"}">${!on ? "aus" : sensor.filament_detected ? "Filament erkannt" : "kein Filament"}</span>
+        ${App.can("bediener") ? `<button class="btn btn-small" data-sensor-toggle>${on ? "Ausschalten" : "Einschalten"}</button>` : ""}`;
+      const t = fs.querySelector("[data-sensor-toggle]");
+      if (t) t.onclick = () => this.send(`SET_FILAMENT_SENSOR SENSOR=filament ENABLE=${on ? 0 : 1}`);
+    }
+  }
+
+  /** Vor dem Druck: Filament da? Reicht die Spule? Passt das Material? */
+  async confirmPrint(filename) {
+    const warn = [];
+    const sensor = App.state["filament_switch_sensor filament"];
+    if (sensor && sensor.enabled !== false && !sensor.filament_detected) warn.push("Der Filament-Sensor meldet: kein Filament eingelegt.");
+    try {
+      const [meta, st] = await Promise.all([
+        App.api.call("server.files.metadata", { filename }).catch(() => ({})),
+        App.api.call("server.spoolman.status").catch(() => null),
+      ]);
+      if (st && st.spoolman_connected && st.spool_id != null) {
+        const r = await App.api.call("server.spoolman.proxy", { request_method: "GET", path: `/v1/spool/${st.spool_id}`, use_v2_response: true });
+        const sp = (r && r.response) || {};
+        const need = +meta.filament_weight_total || 0;
+        if (need && sp.remaining_weight != null && sp.remaining_weight < need) {
+          warn.push(`Auf der aktiven Spule sind noch ca. ${Math.round(sp.remaining_weight)} g – der Druck braucht ${Math.round(need)} g.`);
+        }
+        const want = String(meta.filament_type || "").split(";")[0].trim().toUpperCase();
+        const have = String((sp.filament || {}).material || "").trim().toUpperCase();
+        if (want && have && want !== have) warn.push(`Die Datei ist für ${want} geschnitten, auf der aktiven Spule ist ${have}.`);
+      }
+    } catch (e) { /* Prüfung ist eine Hilfe, kein Muss */ }
+    return !warn.length || confirm(warn.join("\n\n") + "\n\nTrotzdem drucken?");
+  }
+
+  // ================================================================ Z-Offset
+  zOffset() { return +(((App.state.gcode_move || {}).homing_origin || [0, 0, 0])[2] || 0); }
+
+  adjustZ(delta) {
+    const next = this.zOffset() + delta;
+    if (Math.abs(next) > 2) { App.toast("Mehr als 2 mm Korrektur – bitte Z-Offset neu kalibrieren.", true); return; }
+    this.send(`SET_GCODE_OFFSET Z_ADJUST=${delta} MOVE=1`);
+  }
+
+  hasProbe() { return Object.keys(this.cfg).some((k) => k === "probe" || k === "bltouch" || k.startsWith("probe_eddy_current") || k === "smart_effector"); }
+
+  async saveZ() {
+    if (this.printing()) return;
+    const z = this.zOffset();
+    const how = this.hasProbe() ? "Z_OFFSET_APPLY_PROBE" : "Z_OFFSET_APPLY_ENDSTOP";
+    if (!confirm(`Korrektur ${sgn(z)} mm dauerhaft in printer.cfg übernehmen?\n\nKlipper startet dafür kurz neu.`)) return;
+    try {
+      await App.api.gcode(how);
+      await App.api.gcode("SAVE_CONFIG");
+      App.toast("Z-Offset gespeichert – Klipper startet neu");
+    } catch (e) { App.toast(e.message, true); }
+  }
+
+  // ================================================================ Erste Schicht
+  async refresh() {
+    try {
+      const r = await App.api.call("printer.objects.query", { objects: { configfile: ["settings"] } });
+      this.cfg = (((r || {}).status || {}).configfile || {}).settings || {};
+    } catch (e) { /* bleibt leer */ }
+  }
+
+  firstLayerArea() {
+    const pair = (v) => (Array.isArray(v) ? v.map(Number) : String(v || "").split(",").map(Number));
+    const bm = this.cfg.bed_mesh;
+    if (bm && bm.mesh_min && bm.mesh_max) return { min: pair(bm.mesh_min), max: pair(bm.mesh_max) };
+    const th = App.state.toolhead || {};
+    const mx = th.axis_maximum || [235, 235];
+    return { min: [30, 30], max: [mx[0] - 30, mx[1] - 30] };
+  }
+
+  async printFirstLayer() {
+    if (this.printing()) { App.toast("Es läuft bereits ein Druck.", true); return; }
+    const mat = this.q("#fl-material").value || "pla";
+    const p = this.profile(mat);
+    const area = this.firstLayerArea();
+    const gcode = FirstLayer.generateFirstLayerGcode({ material: mat.toUpperCase(), nozzle: p.extruder, bed: p.bed, min: area.min, max: area.max });
+    const name = "monolith_erste_schicht.gcode";
+    try {
+      await App.api.upload(new File([gcode], name, { type: "text/plain" }));
+      await App.api.call("printer.print.start", { filename: name });
+      App.toast("Testdruck startet – Z-Offset während der Schicht anpassen");
+    } catch (e) { App.toast(e.message, true); }
+  }
+
+  renderFirstLayer() {
+    const btn = this.q("#fl-print");
+    if (!btn) return;
+    const ps = App.state.print_stats || {};
+    const mine = /monolith_erste_schicht/.test(ps.filename || "") && this.printing();
+    btn.disabled = this.printing();
+    this.q("#fl-status").textContent = mine
+      ? "Testdruck läuft – jetzt die Fläche beobachten und mit den Tasten nachstellen."
+      : ps.state === "complete" && /monolith_erste_schicht/.test(ps.filename || "")
+        ? "Testdruck fertig. Passt die Fläche, Korrektur dauerhaft speichern."
+        : "";
+  }
+
+  // ================================================================ gemeinsam
+  bind() {
+    const fl = this.q("#fl-print");
+    if (fl) fl.onclick = () => this.printFirstLayer();
+    document.querySelectorAll("[data-fil]").forEach((b) => (b.onclick = () => this.filament(b.dataset.fil, b.dataset.filSelect)));
+    window.addEventListener("resize", () => { this.objKey = null; this.renderObjects(); });
+  }
+
+  renderStatus() {
+    this.renderMaterials();
+    this.renderObjects();
+    this.renderPause();
+    this.renderFirstLayer();
+    const z = this.zOffset(), printing = this.printing();
+    this.baby.forEach((b) => b.render(z, printing));
+    const pb = this.q("#print-babystep");
+    if (pb) pb.hidden = !printing || !App.can("bediener");
+  }
+}
+
+window.PrintControls = PrintControls;

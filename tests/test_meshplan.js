@@ -34,3 +34,15 @@ assert.strictEqual(objs[1].name, "Teil mit Leerzeichen");
 assert.deepStrictEqual(objs[1].polygon[0], [40.5, 40]);
 assert.deepStrictEqual(objs[2].polygon, []);
 console.log("MESHPLAN OK");
+
+// Erste Schicht: Quadrate liegen im Netzbereich, eine Schicht
+const FL = require("../web/first_layer.js");
+const sq = FL.firstLayerLayout({ min: [30, 30], max: [189, 189], size: 30 });
+assert.strictEqual(sq.length, 5);
+for (const q of sq) assert.ok(q.x0 >= 30 && q.y0 >= 30 && q.x1 <= 189 && q.y1 <= 189, JSON.stringify(q));
+const gc = FL.generateFirstLayerGcode({ material: "PETG", nozzle: 240, bed: 80, min: [30, 30], max: [189, 189] });
+assert.ok(gc.includes("PRINT_START BED=80 EXTRUDER=240 MATERIAL=PETG"));
+assert.strictEqual((gc.match(/EXCLUDE_OBJECT_DEFINE/g) || []).length, 5);
+const zs = new Set((gc.match(/ Z[\d.]+/g) || []).map((z) => z.trim()));
+assert.deepStrictEqual([...zs].sort(), ["Z0.200", "Z0.600"]);
+console.log("ERSTE-SCHICHT OK");

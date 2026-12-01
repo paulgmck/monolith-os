@@ -139,11 +139,14 @@ const isMissing = (e) => e && (e.code === 404 || e.code === -32601 || /not found
 const SUBSCRIBE = {
   print_stats: null, display_status: null, virtual_sdcard: ["progress"],
   extruder: ["temperature", "target", "pressure_advance"], heater_bed: ["temperature", "target"],
-  toolhead: ["position", "homed_axes", "max_accel"], monolith: null, manual_probe: null,
+  toolhead: ["position", "homed_axes", "max_accel", "axis_minimum", "axis_maximum"], monolith: null, manual_probe: null,
   save_variables: ["variables"],
   bed_mesh: ["profile_name", "mesh_min", "mesh_max", "probed_matrix", "profiles"],
   webhooks: ["state", "state_message"],
-  exclude_object: ["objects", "current_object"],
+  exclude_object: ["objects", "current_object", "excluded_objects"],
+  gcode_move: ["homing_origin"], pause_resume: ["is_paused"],
+  "gcode_macro _MONOLITH_MATERIALS": ["defaults"], "gcode_macro _MONOLITH_STATE": null,
+  "filament_switch_sensor filament": ["filament_detected", "enabled"],
 };
 const ROLE_LABEL = { admin: "Admin", bediener: "Bediener", zuschauer: "Zuschauer" };
 const ROLE_RANK = { zuschauer: 0, bediener: 1, admin: 2 };
@@ -182,6 +185,7 @@ let chart = null;
 let wizard = null;
 let calib = null;
 let meshPlan = null;
+let printCtl = null;
 let admin = null;
 let layout = null;
 let jogStep = 10;
@@ -275,7 +279,7 @@ async function logout() {
 // =================================================================== Verbindungsablauf
 async function onOpen() {
   setConn("Verbinde …", "pill-warn");
-  const ident = { client_name: "MonolithONE App", version: "0.6.0", type: "web", url: "https://monolith.example" };
+  const ident = { client_name: "MonolithONE App", version: "0.7.0", type: "web", url: "https://monolith.example" };
   if (App.token) ident.access_token = App.token;
   try {
     await App.api.call("server.connection.identify", ident);
@@ -378,6 +382,7 @@ async function initKlippy() {
     render();
     loadFiles();
     loadTempHistory();
+    printCtl.refresh();
     if (!$("#tab-calib").hidden) meshPlan.refresh();
   } catch (e) {
     if (!isAuthError(e)) setTimeout(initKlippy, 2000);
@@ -477,6 +482,7 @@ function render() {
 
   if (calib) calib.renderStatus();
   if (meshPlan) meshPlan.renderStatus();
+  if (printCtl) printCtl.renderStatus();
   if (admin) admin.renderMesh();
   if (ps.state && lastPrintState && ps.state !== lastPrintState) onPrintStateChange(lastPrintState, ps.state, ps.filename);
   if (ps.state) lastPrintState = ps.state;
@@ -606,7 +612,7 @@ function renderFiles(dirs) {
     if (App.can("bediener")) {
       const pr = document.createElement("button");
       pr.className = "btn btn-small btn-primary"; pr.textContent = "Drucken"; pr.dataset.print = rel;
-      pr.onclick = () => run(() => App.api.call("printer.print.start", { filename: rel }));
+      pr.onclick = () => run(async () => { if (await printCtl.confirmPrint(rel)) await App.api.call("printer.print.start", { filename: rel }); });
       const del = document.createElement("button");
       del.className = "btn btn-small"; del.textContent = "Löschen";
       del.onclick = () => {
@@ -675,7 +681,7 @@ function renderJobs(jobs) {
     if (j.exists && j.status !== "in_progress" && App.can("bediener")) {
       const b = document.createElement("button");
       b.className = "btn btn-small"; b.textContent = "Erneut drucken"; b.dataset.print = j.filename;
-      b.onclick = () => run(() => App.api.call("printer.print.start", { filename: j.filename }));
+      b.onclick = () => run(async () => { if (await printCtl.confirmPrint(j.filename)) await App.api.call("printer.print.start", { filename: j.filename }); });
       li.appendChild(b);
     }
     ul.appendChild(li);
@@ -1161,6 +1167,7 @@ chart = new TempChart($("#temp-chart"), [
 wizard = new SetupWizard();
 calib = new Calibration();
 meshPlan = new MeshPlan();
+printCtl = new PrintControls();
 admin = new AdminTools();
 layout = new LayoutManager();
 layout.applyAll();

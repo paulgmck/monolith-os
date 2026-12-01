@@ -75,6 +75,9 @@ def run_case(name, printer_cfg_text, gcode, dicts, stubs):
     env = dict(os.environ, PYTHONPATH=stubs, HOME=WORK)
     os.makedirs(os.path.join(WORK, "printer_data", "config"), exist_ok=True)
     os.makedirs(os.path.join(WORK, "printer_data", "gcodes"), exist_ok=True)
+    varfile = os.path.join(WORK, "printer_data", "config", "monolith_variables.cfg")
+    if os.path.exists(varfile):
+        os.remove(varfile)                     # jeder Fall startet mit Werkseinstellungen
     out = subprocess.run(args, env=env, capture_output=True, text=True, timeout=600)
     text = open(log).read() if os.path.exists(log) else ""
     problems = [l for l in (out.stdout + out.stderr + text).splitlines()
@@ -95,6 +98,9 @@ def main():
     pa = subprocess.run(["node", "-e",
                          "process.stdout.write(require(process.argv[1]).generatePaGcode({material:'PLA',drive:'bowden'}))",
                          os.path.join(ROOT, "web", "pa_pattern.js")], capture_output=True, text=True, check=True).stdout
+    first = subprocess.run(["node", "-e",
+                            "process.stdout.write(require(process.argv[1]).generateFirstLayerGcode({material:'PETG',min:[30,30],max:[189,189]}))",
+                            os.path.join(ROOT, "web", "first_layer.js")], capture_output=True, text=True, check=True).stdout
     macros = ("MONOLITH_INFO\nMONOLITH_SELFTEST\nMONOLITH_SET_PA MATERIAL=PLA VALUE=0.05\n"
               "MONOLITH_SET_ACCEL ACCEL=4000\nCANCEL_PRINT\nPRINT_END\nG28\nG1 Z248 F600\nPRINT_END\n"
               "MONOLITH_SET_INFO MODEL=\"Test 1\" SERIAL=\"SN-1\"\n")
@@ -108,7 +114,39 @@ gcode:
                 or (want == "adaptiv" and name.startswith("adaptive")) %}
     {% if not ok %}{action_raise_error("Netz falsch: erwartet " ~ want ~ ", aktiv '" ~ name ~ "'")}{% endif %}
 """
+    assert_macro += """
+[gcode_macro _ERWARTE_WERT]
+gcode:
+    {% set st = printer["gcode_macro _MONOLITH_STATE"] %}
+    {% set gp = printer.gcode_move.gcode_position %}
+    {% set vals = {"pa": printer.extruder.pressure_advance, "retract": printer.firmware_retraction.retract_length,
+                   "fan_max": st.fan_max, "fan": printer.fan.speed, "material": st.material, "reason": st.pause_reason,
+                   "paused": printer.pause_resume.is_paused|int, "target": printer.extruder.target,
+                   "bed": printer.heater_bed.target, "x": gp.x, "y": gp.y, "z": gp.z,
+                   "zoff": printer.gcode_move.homing_origin.z} %}
+    {% set got = vals[params.NAME] %}
+    {% set want = params.VALUE %}
+    {% set ok = (got|string == want) or (got is number and (got - want|float)|abs < 0.001) %}
+    {% if not ok %}{action_raise_error(params.NAME ~ ": erwartet " ~ want ~ ", ist " ~ got|string)}{% endif %}
+"""
     neo_t = neo + assert_macro
+    W = lambda n, v: "_ERWARTE_WERT NAME=%s VALUE=%s\n" % (n, v)
+    materials = ("MONOLITH_SET_MESH MODE=off\nPRINT_START MATERIAL=PETG\n" + W("material", "petg") + W("retract", "1.0") +
+                 W("target", "240") + W("bed", "80") + W("fan_max", "0.5") +
+                 "M106 S255\nM106 S100\nM107\n" +
+                 "MONOLITH_SET_MATERIAL MATERIAL=petg FAN=30 RETRACT=1.5 EXTRUDER=245\n" + W("retract", "1.5") + W("fan_max", "0.3") +
+                 "MONOLITH_SET_PA MATERIAL=PETG VALUE=0.06\nPRINT_START MATERIAL=PETG\n" + W("pa", "0.06") + W("target", "245") +
+                 "PRINT_START MATERIAL=PETG EXTRUDER=235\n" + W("target", "235") +
+                 "G1 X100 Y100 Z2 F6000\nPAUSE REASON=runout\n" + W("paused", "1") + W("reason", "runout") + W("z", "12") +
+                 "PAUSE\nUNLOAD_FILAMENT\nLOAD_FILAMENT MATERIAL=PETG\nRESUME\n" + W("paused", "0") + W("reason", "") +
+                 W("x", "100") + W("y", "100") + W("z", "2") +
+                 "M600\n" + W("reason", "filament_change") + "RESUME\n" +
+                 "SET_GCODE_OFFSET Z_ADJUST=-0.05 MOVE=1\n" + W("zoff", "-0.05") +
+                 "PRINT_START MATERIAL=PLA+\n" + W("material", "pla") + W("target", "210") + "PRINT_END\n" +
+                 "LOAD_FILAMENT\nUNLOAD_FILAMENT TEMP=200\n")
+    sensor_cfg = open(os.path.join(ROOT, "config", "optional", "monolith_filament_sensor.cfg")).read()
+    sensor = ("MONOLITH_SET_MESH MODE=off\nSET_FILAMENT_SENSOR SENSOR=filament ENABLE=0\nPRINT_START\nG1 X50 Y50 Z3 F6000\n"
+              "PAUSE REASON=runout\nRESUME\n" + W("paused", "0") + "PRINT_END\n")
     mesh_modes = ("PRINT_START BED=60 EXTRUDER=200 MATERIAL=PLA\n_ERWARTE_NETZ ART=default\nPRINT_END\n"   # adaptiv ohne Objekte -> ganzes Bett
                   "MONOLITH_SET_MESH MODE=off\nPRINT_START\n_ERWARTE_NETZ ART=keins\nPRINT_END\n"
                   "MONOLITH_SET_MESH MODE=saved\nPRINT_START\n_ERWARTE_NETZ ART=default\nPRINT_END\n"   # kein Profil -> ganzes Bett
@@ -119,6 +157,9 @@ gcode:
     cases = [
         ("neo_netz_modi", neo_t, mesh_modes),
         ("neo_netz_adaptiv", neo_t, pa_check),
+        ("neo_material_pause", neo_t, materials),
+        ("neo_filament_sensor", neo_t + "\n" + sensor_cfg, sensor),
+        ("neo_erste_schicht", neo_t, first.replace("M83 ; relative Extrusion", "_ERWARTE_NETZ ART=adaptiv\n_ERWARTE_WERT NAME=target VALUE=240\nM83 ; relative Extrusion", 1)),
         ("neo_basis", neo, macros),
         ("neo_pa_muster", neo, pa),
         ("neo_usb_sensor", neo.replace("#[include input_shaper/shaper_usb.cfg]", "[include input_shaper/shaper_usb.cfg]"), "G28\n"),

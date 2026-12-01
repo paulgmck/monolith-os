@@ -6,11 +6,11 @@
 const WIDGET_WIDTHS = [[2, "⅓"], [3, "½"], [4, "⅔"], [6, "Ganz"]];
 const WIDGET_HEIGHTS = [["auto", "Auto"], ["m", "Mittel"], ["l", "Groß"]];
 const WIDGET_DEFAULTS = {
-  print: { w: 4 }, camera: { w: 2, h: "m" }, temps: { w: 2 }, motion: { w: 2 }, maintenance: { w: 2 }, console: { w: 6 },
+  print: { w: 4 }, objects: { w: 2 }, camera: { w: 2, h: "m" }, temps: { w: 2 }, motion: { w: 2 }, maintenance: { w: 2 }, console: { w: 6 },
   files: { w: 6 },
   stats: { w: 6 }, jobs: { w: 6 },
-  "spool-active": { w: 2 }, "spool-list": { w: 4 },
-  mesh: { w: 6 }, "mesh-plan": { w: 6 }, shaper: { w: 6 }, pa: { w: 6 },
+  "spool-active": { w: 2 }, "spool-list": { w: 4 }, materials: { w: 6 },
+  mesh: { w: 6 }, "mesh-plan": { w: 6 }, "first-layer": { w: 6 }, shaper: { w: 6 }, pa: { w: 6 },
   account: { w: 2 }, device: { w: 2 }, users: { w: 2 }, notify: { w: 2 }, cams: { w: 2 },
   config: { w: 6 }, backups: { w: 2 }, updates: { w: 2 }, diag: { w: 2 }, setup: { w: 2 },
 };

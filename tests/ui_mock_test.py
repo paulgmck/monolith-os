@@ -46,8 +46,17 @@ STATUS = {
                                    [-0.18, -0.135, -0.115, -0.035, 0.005]]},
     "manual_probe": {"is_active": False, "z_position": None},
     "webhooks": {"state": "ready"},
-    "exclude_object": {"current_object": "teil_a", "objects": [
+    "exclude_object": {"current_object": "teil_a", "excluded_objects": [], "objects": [
         {"name": "teil_a", "center": [80, 90], "polygon": [[60, 70], [100, 70], [100, 110], [60, 110]]}]},
+    "gcode_move": {"homing_origin": [0, 0, 0, 0]},
+    "pause_resume": {"is_paused": False},
+    "gcode_macro _MONOLITH_MATERIALS": {"defaults": {
+        "pla": {"extruder": 210, "bed": 60, "fan": 100, "retract": 0.8, "retract_speed": 35},
+        "petg": {"extruder": 240, "bed": 80, "fan": 50, "retract": 1.0, "retract_speed": 30},
+        "abs": {"extruder": 250, "bed": 100, "fan": 20, "retract": 0.8, "retract_speed": 35},
+        "tpu": {"extruder": 225, "bed": 50, "fan": 80, "retract": 0.6, "retract_speed": 20}}},
+    "gcode_macro _MONOLITH_STATE": {"material": "pla", "fan_max": 1.0, "pause_reason": "", "resume_temp": 0},
+    "filament_switch_sensor filament": {"filament_detected": True, "enabled": True},
 }
 GCODE_OBJECTS = {
     "halterung_v3.gcode": "; OrcaSlicer\nEXCLUDE_OBJECT_DEFINE NAME=halterung_id_0 CENTER=95,100 POLYGON=[[70,80],[120,80],[120,120],[70,120]]\n"
@@ -198,6 +207,13 @@ def make_handler(role="admin", setup_done=True, login_required=False, sent=None)
                                                 {"username": "clara", "created_on": NOW - 1e5}]},
                 "server.monolith.get_notifications": {"url": "ntfy://monolith-werkstatt-7f3k", "events": ["complete", "error", "cancelled"]},
             }
+            if m == "server.spoolman.proxy" and __import__("re").match(r"/v1/spool/\d+$", p.get("path", "")):
+                sid = int(p["path"].rsplit("/", 1)[1])
+                return reply(msg, {"response": next(x for x in SPOOLS if x["id"] == sid), "error": None})
+            if m == "server.files.metadata":
+                meta = dict(table["server.files.metadata"], filename=p.get("filename"), filament_type="PLA",
+                            filament_weight_total=520 if "benchy" in p.get("filename", "") else 20)
+                return reply(msg, meta)
             if m == "server.files.list" and p.get("root") == "config":
                 return reply(msg, [{"path": n, "modified": NOW, "size": 1} for n in
                                    ("printer.cfg", "monolith_macros.cfg", "moonraker.conf", "input_shaper/shaper_usb.cfg",
@@ -226,6 +242,7 @@ def make_handler(role="admin", setup_done=True, login_required=False, sent=None)
                     "settings": {"input_shaper": {"shaper_type_x": "mzv", "shaper_freq_x": 47.2},
                                  "bed_mesh": {"mesh_min": [30, 30], "mesh_max": [189, 189], "probe_count": [5, 5]},
                                  "stepper_x": {"position_max": 235}, "stepper_y": {"position_max": 235},
+                                 "bltouch": {"z_offset": 1.3},
                                  "resonance_tester": {"min_freq": 5, "max_freq": 135},
                                  "bed_screws": {"screw1": [30, 25], "screw1_name": "1", "screw2": [200, 25], "screw2_name": "2",
                                                 "screw3": [200, 195], "screw3_name": "3", "screw4": [30, 195], "screw4_name": "4"}},
@@ -582,6 +599,94 @@ def main():
         page.select_option("#cfg-file", "printer.cfg")
         page.wait_for_timeout(400)
         page.screenshot(path=os.path.join(OUT, "13_verwaltung.png"), full_page=True)
+        assert not errors, errors
+
+        # 8) Druck-Komfort: Objekte, Z-Offset, Pause, Materialprofile, erste Schicht, Spulenprüfung
+        STATUS["exclude_object"]["objects"].append(
+            {"name": "teil_b", "center": [150, 90], "polygon": [[135, 75], [165, 75], [165, 105], [135, 105]]})
+        h, sent = make_handler("admin")
+        page, errors = new_page(b, h, viewport={"width": 1280, "height": 1600})
+        dialogs = []
+        page.on("dialog", lambda d: (dialogs.append(d.message), d.accept()))
+        page.goto(url)
+        page.wait_for_selector("[data-widget=objects]:not([hidden]) #objects-map polygon")
+        assert page.locator("#objects-map polygon").count() == 2
+        assert page.text_content("#objects-count") == "2 von 2"
+        assert page.locator("#temp-presets button").count() == 5        # 4 Materialien + Aus
+        assert "Filament erkannt" in page.text_content("#fil-sensor")
+        page.click("#objects-list li:has-text('teil_b') button")
+        page.wait_for_timeout(200)
+        assert any(m["method"] == "printer.gcode.script" and m["params"]["script"] == "EXCLUDE_OBJECT NAME=teil_b" for m in sent)
+        page.click("#print-babystep [data-z='0.01']")
+        page.wait_for_timeout(200)
+        assert any(m["method"] == "printer.gcode.script" and m["params"]["script"] == "SET_GCODE_OFFSET Z_ADJUST=0.01 MOVE=1" for m in sent)
+        for ws in h.sockets:
+            ws.send(json.dumps({"jsonrpc": "2.0", "method": "notify_status_update", "params": [{
+                "gcode_move": {"homing_origin": [0, 0, -0.03, 0]},
+                "exclude_object": {"excluded_objects": ["teil_b"]}}, 1]}))
+        page.wait_for_function("document.querySelector('#print-babystep [data-zoff]').textContent.includes('−0,030')")
+        assert page.is_disabled("#print-babystep [data-zsave]")          # Speichern erst nach dem Druck
+        page.wait_for_function("document.querySelector('#objects-count').textContent === '1 von 2'")
+        assert page.locator("#objects-map .obj-excluded").count() == 1
+        page.locator("[data-widget=print]").screenshot(path=os.path.join(OUT, "14_druck_zoffset.png"))
+        page.locator("[data-widget=objects]").screenshot(path=os.path.join(OUT, "15_objekte.png"))
+        # Filament leer
+        for ws in h.sockets:
+            ws.send(json.dumps({"jsonrpc": "2.0", "method": "notify_status_update", "params": [{
+                "print_stats": {"state": "paused"}, "gcode_macro _MONOLITH_STATE": {"pause_reason": "runout"},
+                "filament_switch_sensor filament": {"filament_detected": False}}, 1]}))
+        page.wait_for_selector("#pause-panel:not([hidden])")
+        assert page.text_content("#pause-title") == "Filament leer"
+        assert "kein Filament" in page.text_content("#fil-sensor")
+        page.select_option("#pause-material", "petg")
+        page.click("#pause-panel [data-fil=load]")
+        page.wait_for_timeout(200)
+        assert any(m["method"] == "printer.gcode.script" and m["params"]["script"] == "LOAD_FILAMENT MATERIAL=PETG" for m in sent)
+        page.locator("[data-widget=print]").screenshot(path=os.path.join(OUT, "16_filament_leer.png"))
+        # Druck fertig -> Z-Offset speichern
+        for ws in h.sockets:
+            ws.send(json.dumps({"jsonrpc": "2.0", "method": "notify_status_update", "params": [{
+                "print_stats": {"state": "complete"}, "filament_switch_sensor filament": {"filament_detected": True}}, 1]}))
+        page.wait_for_selector("#pause-panel", state="hidden")
+        assert page.is_hidden("[data-widget=objects]")
+        # Materialprofile
+        page.click("[data-tab=spools]")
+        page.wait_for_selector("#materials tr[data-mat=petg]")
+        assert page.locator("#materials tbody tr").count() == 4
+        page.fill("#materials tr[data-mat=petg] input[data-k=fan]", "40")
+        page.click("#materials tr[data-mat=petg] [data-mat-save]")
+        page.wait_for_timeout(200)
+        assert any(m["method"] == "printer.gcode.script" and m["params"]["script"] ==
+                   "MONOLITH_SET_MATERIAL MATERIAL=petg EXTRUDER=240 BED=80 FAN=40 RETRACT=1 RETRACT_SPEED=30" for m in sent), \
+            [m["params"]["script"] for m in sent if m["method"] == "printer.gcode.script"]
+        for ws in h.sockets:
+            ws.send(json.dumps({"jsonrpc": "2.0", "method": "notify_status_update", "params": [{
+                "save_variables": {"variables": {"pa_pla": 0.45, "max_accel": 5000, "mat_petg_fan": 40.0}}}, 1]}))
+        page.wait_for_selector("#materials tr[data-mat=petg] [data-mat-reset]:not([hidden])")
+        assert "angepasst" in page.text_content("#materials tr[data-mat=petg]")
+        page.locator("[data-widget=materials]").screenshot(path=os.path.join(OUT, "17_materialprofile.png"))
+        # Erste Schicht
+        page.click("[data-tab=calib]")
+        page.wait_for_selector("[data-widget=first-layer] [data-babystep] [data-zsave]:not([hidden])")
+        assert not page.is_disabled("[data-widget=first-layer] [data-zsave]")
+        page.click("[data-widget=first-layer] [data-zsave]")
+        page.wait_for_timeout(300)
+        scripts = [m["params"]["script"] for m in sent if m["method"] == "printer.gcode.script"]
+        assert "Z_OFFSET_APPLY_PROBE" in scripts and "SAVE_CONFIG" in scripts, scripts
+        for ws in h.sockets:
+            ws.send(json.dumps({"jsonrpc": "2.0", "method": "notify_status_update", "params": [{"print_stats": {"state": "standby", "filename": ""}}, 1]}))
+        page.wait_for_selector("#fl-print:not([disabled])")
+        page.click("#fl-print")
+        page.wait_for_timeout(400)
+        assert UPLOADS and "EXCLUDE_OBJECT_DEFINE NAME=mitte" in UPLOADS[-1] and "PRINT_START BED=60 EXTRUDER=210 MATERIAL=PLA" in UPLOADS[-1]
+        assert any(m["method"] == "printer.print.start" and m["params"]["filename"] == "monolith_erste_schicht.gcode" for m in sent)
+        page.locator("[data-widget=first-layer]").screenshot(path=os.path.join(OUT, "18_erste_schicht.png"))
+        # Spulenprüfung vor dem Druck: aktive Spule (PETG, 430 g) vs. benchy (PLA, 520 g)
+        page.click("[data-tab=files]")
+        page.click("#files .file-card:has-text('benchy') [data-print]")
+        page.wait_for_timeout(400)
+        assert dialogs and "430 g" in dialogs[-1] and "520 g" in dialogs[-1] and "PETG" in dialogs[-1], dialogs
+        assert any(m["method"] == "printer.print.start" and m["params"]["filename"] == "benchy.gcode" for m in sent)
         assert not errors, errors
         b.close()
     srv.shutdown()

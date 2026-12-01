@@ -89,10 +89,29 @@
           <div><span class="label">Restzeit (ca.)</span><span id="print-eta">–</span></div>
           <div><span class="label">Filament</span><span id="print-filament">0 m</span></div>
         </div>
+        <div id="pause-panel" class="pause-panel" hidden role="status">
+          <p><b id="pause-title">Pausiert</b><br><span id="pause-text" class="small"></span></p>
+          <div class="row tight" data-need="bediener">
+            <select id="pause-material" data-mat-select aria-label="Material für Entladen/Laden"></select>
+            <button class="btn" data-fil="unload" data-fil-select="#pause-material">Entladen</button>
+            <button class="btn" data-fil="load" data-fil-select="#pause-material">Laden</button>
+          </div>
+        </div>
+        <div id="print-babystep" data-babystep hidden></div>
+        <div id="fil-sensor" class="row tight fil-sensor" hidden></div>
         <div class="row" data-need="bediener">
           <button class="btn" data-action="pause">Pause</button>
           <button class="btn" data-action="resume">Fortsetzen</button>
           <button class="btn btn-warn" data-action="cancel">Abbrechen</button>
+        </div>
+      </section>
+
+      <section data-widget="objects" data-title="Objekte" class="card widget" hidden>
+        <div class="card-head"><h2>Objekte <span class="muted small">– misslungene Teile überspringen</span></h2>
+          <span id="objects-count" class="pill">–</span></div>
+        <div class="objects-layout">
+          <div id="objects-map" class="plan-map"></div>
+          <ul id="objects-list" class="objects-list"></ul>
         </div>
       </section>
 
@@ -135,7 +154,7 @@
           <button class="btn btn-small" data-set-temp data-need="bediener">Setzen</button>
         </div>
         <div class="chart" id="temp-chart" role="img" aria-label="Temperaturverlauf von Düse und Bett"></div>
-        <div class="row" data-need="bediener">
+        <div class="row" id="temp-presets" data-need="bediener">
           <button class="btn" data-preset="PLA">PLA 210/60</button>
           <button class="btn" data-preset="PETG">PETG 240/80</button>
           <button class="btn" data-preset="OFF">Aus</button>
@@ -169,8 +188,9 @@
           <button class="btn" data-jog="Z" data-dir="-1">Z−</button>
         </div>
         <div class="row">
-          <button class="btn" data-gcode="LOAD_FILAMENT">Filament laden</button>
-          <button class="btn" data-gcode="UNLOAD_FILAMENT">Filament entladen</button>
+          <select id="fil-material" data-mat-select aria-label="Material zum Laden/Entladen"></select>
+          <button class="btn" data-fil="load" data-fil-select="#fil-material">Filament laden</button>
+          <button class="btn" data-fil="unload" data-fil-select="#fil-material">Filament entladen</button>
           <button class="btn" data-gcode="M84">Motoren aus</button>
         </div>
       </section>
@@ -245,6 +265,13 @@
           <a id="spoolman-link" class="btn btn-small" target="_blank" rel="noopener">Spulen verwalten</a>
         </div>
         <div id="active-spool" class="spool-active muted">Lade …</div>
+      </section>
+      <section data-widget="materials" data-title="Materialprofile" class="card widget">
+        <div class="card-head"><h2>Materialprofile <span class="muted small">– gelten bei jedem Druck mit diesem Material</span></h2></div>
+        <div id="materials" class="mat-wrap"><p class="muted">Lade …</p></div>
+        <p class="muted small">Temperaturen gelten, wenn der Slicer keine übergibt, und für Laden/Entladen. Der Lüfter wird auf den
+          Höchstwert begrenzt. Der Rückzug wirkt, wenn im Slicer „Firmware-Retraction verwenden“ eingeschaltet ist.
+          PA kommt aus der Kalibrierung.</p>
       </section>
       <section data-widget="spool-list" data-title="Alle Spulen" class="card widget">
         <div class="card-head"><h2>Alle Spulen</h2>
@@ -330,6 +357,37 @@
             </div>
             <p id="plan-summary" class="small">–</p>
           </div>
+        </div>
+      </section>
+
+      <section data-widget="first-layer" data-title="Erste Schicht &amp; Z-Offset" class="card widget">
+        <div class="card-head"><h2>Erste Schicht &amp; Z-Offset</h2></div>
+        <div class="fl-layout">
+          <div class="stack">
+            <ol class="fl-steps">
+              <li>Testdruck starten: fünf Quadrate in einer Schicht (Ecken und Mitte).</li>
+              <li>Während des Drucks die Fläche ansehen und mit den Tasten nachstellen.</li>
+              <li>Nach dem Druck die Korrektur dauerhaft speichern.</li>
+            </ol>
+            <div class="row tight" data-need="bediener">
+              <label class="label" for="fl-material">Material</label>
+              <select id="fl-material" data-mat-select></select>
+              <button class="btn btn-primary" id="fl-print">Testdruck starten</button>
+            </div>
+            <p id="fl-status" class="small"></p>
+            <div class="fl-guide" aria-label="So sieht die erste Schicht aus">
+              <figure><svg viewBox="0 0 90 34" aria-hidden="true"><line class="fl-bed" x1="2" y1="30" x2="88" y2="30"/>
+                <circle cx="16" cy="24" r="6"/><circle cx="34" cy="24" r="6"/><circle cx="52" cy="24" r="6"/><circle cx="70" cy="24" r="6"/></svg>
+                <figcaption><b>Zu hoch</b><br>runde Linien, Lücken → <b>−</b></figcaption></figure>
+              <figure><svg viewBox="0 0 90 34" aria-hidden="true"><line class="fl-bed" x1="2" y1="30" x2="88" y2="30"/>
+                <rect x="8" y="23" width="74" height="7" rx="3.5"/></svg>
+                <figcaption><b>Richtig</b><br>geschlossen und glatt</figcaption></figure>
+              <figure><svg viewBox="0 0 90 34" aria-hidden="true"><line class="fl-bed" x1="2" y1="30" x2="88" y2="30"/>
+                <path d="M6 30 L6 27 Q14 22 22 27 Q30 22 38 27 Q46 22 54 27 Q62 22 70 27 Q78 22 84 27 L84 30 Z"/></svg>
+                <figcaption><b>Zu tief</b><br>rau, durchscheinend, Wellen → <b>+</b></figcaption></figure>
+            </div>
+          </div>
+          <div data-babystep data-need="bediener"></div>
         </div>
       </section>
 
@@ -624,6 +682,8 @@
   <script src="calib.js"></script>
   <script src="meshmap.js"></script>
   <script src="meshplan.js"></script>
+  <script src="first_layer.js"></script>
+  <script src="printctl.js"></script>
   <script src="admin.js"></script>
   <script src="layout.js"></script>
   <script src="wizard.js"></script>
