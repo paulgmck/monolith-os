@@ -625,6 +625,39 @@
         <p id="diag-msg" class="muted small"></p>
       </section>
 
+      <section data-widget="slicer" data-title="Slicer-Verbindung" class="card widget" data-need="admin">
+        <div class="card-head"><h2>Slicer-Verbindung <span class="muted small">– direkt aus dem Slicer hochladen und drucken</span></h2></div>
+        <div class="form-grid slicer-grid">
+          <span class="label">Adresse</span>
+          <div class="row tight"><code id="slicer-url" class="mono">–</code><button class="btn btn-small" data-copy="#slicer-url">Kopieren</button></div>
+          <span class="label">API-Schlüssel</span>
+          <div class="row tight">
+            <code id="slicer-key" class="mono" data-secret="">••••••••••••</code>
+            <button class="btn btn-small" id="slicer-show">Anzeigen</button>
+            <button class="btn btn-small" data-copy="#slicer-key">Kopieren</button>
+            <button class="btn btn-small btn-ghost" id="slicer-new">Neuen erzeugen</button>
+          </div>
+        </div>
+        <details class="slicer-help">
+          <summary>So richtest du PrusaSlicer ein</summary>
+          <ol>
+            <li>Oben beim Drucker auf das Zahnrad neben dem Drucker → <b>Physischen Drucker hinzufügen</b>.</li>
+            <li>Host-Typ <b>OctoPrint</b>, bei Hostname die Adresse oben eintragen.</li>
+            <li>Bei <b>API-Schlüssel</b> den Schlüssel oben einfügen, auf „Test“ klicken.</li>
+            <li>Nach dem Slicen: <b>An Drucker senden</b> → „Hochladen und drucken“ startet den Druck sofort.</li>
+          </ol>
+        </details>
+        <details class="slicer-help">
+          <summary>So richtest du OrcaSlicer ein</summary>
+          <ol>
+            <li>Beim Drucker auf das WLAN-Symbol (Physischer Drucker) klicken.</li>
+            <li>Host-Typ <b>Octo/Klipper</b>, Adresse und API-Schlüssel von oben eintragen, „Test“.</li>
+            <li>Danach oben rechts <b>Drucken</b> bzw. „Hochladen“.</li>
+          </ol>
+        </details>
+        <p class="muted small">Wer den Schlüssel hat, darf den Drucker steuern wie ein Admin. Nach „Neuen erzeugen“ funktioniert der alte nicht mehr – dann im Slicer ersetzen.</p>
+      </section>
+
       <section data-widget="services" data-title="Dienste" class="card widget" data-need="admin">
         <div class="card-head"><h2>Dienste</h2><button class="btn btn-small" id="svc-refresh">Aktualisieren</button></div>
         <ul id="svc-list" class="svc-list"><li class="muted">Lade …</li></ul>

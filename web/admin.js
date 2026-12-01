@@ -101,6 +101,9 @@ class AdminTools {
     this.q("#backup-now").onclick = () => this.createBackup();
     this.q("#diag-run").onclick = () => this.diagnostics();
     this.q("#svc-refresh").onclick = () => this.loadServices();
+    this.q("#slicer-show").onclick = () => this.toggleKey();
+    this.q("#slicer-new").onclick = () => this.newKey();
+    document.querySelectorAll("[data-copy]").forEach((b) => (b.onclick = () => this.copy(b.dataset.copy)));
     this.q("#svc-reboot").onclick = () => this.machine("reboot");
     this.q("#svc-shutdown").onclick = () => this.machine("shutdown");
     this.q("#upd-refresh").onclick = () => this.refreshUpdates(true);
@@ -112,6 +115,48 @@ class AdminTools {
       this.q("#mesh-table-toggle").textContent = t.hidden ? "Als Tabelle" : "Tabelle ausblenden";
     };
     this.meshMap = new BedMeshMap(this.q("#mesh-map"));
+  }
+
+  // ================================================================ Slicer-Verbindung
+  async loadSlicer() {
+    const host = location.host && !/^(localhost|127\.)/.test(location.hostname) ? location.host : "monolith.local";
+    this.q("#slicer-url").textContent = `http://${host}`;
+    try {
+      this.apiKey = await App.api.call("access.get_api_key");
+    } catch (e) { this.apiKey = ""; }
+    this.renderKey();
+  }
+
+  renderKey() {
+    const el = this.q("#slicer-key");
+    el.textContent = !this.apiKey ? "–" : this.showKey ? this.apiKey : "•".repeat(12);
+    this.q("#slicer-show").textContent = this.showKey ? "Verbergen" : "Anzeigen";
+  }
+
+  toggleKey() { this.showKey = !this.showKey; this.renderKey(); }
+
+  async newKey() {
+    if (!confirm("Neuen API-Schlüssel erzeugen? Der alte funktioniert danach nicht mehr – Slicer neu einrichten.")) return;
+    try {
+      this.apiKey = await App.api.call("access.post_api_key");
+      this.showKey = true;
+      this.renderKey();
+      App.toast("Neuer API-Schlüssel erzeugt");
+    } catch (e) { App.toast(e.message, true); }
+  }
+
+  async copy(sel) {
+    const text = sel === "#slicer-key" ? this.apiKey : this.q(sel).textContent;
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch (e) {            // http:// ohne sicheren Kontext: Fallback
+      const ta = document.createElement("textarea");
+      ta.value = text; document.body.appendChild(ta); ta.select();
+      try { document.execCommand("copy"); } catch (e2) { /* egal */ }
+      ta.remove();
+    }
+    App.toast("Kopiert");
   }
 
   // ================================================================ Dienste

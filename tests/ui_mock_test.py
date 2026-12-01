@@ -225,6 +225,10 @@ def make_handler(role="admin", setup_done=True, login_required=False, sent=None)
                     {"id": "20261130-201500", "time": NOW - 1500, "kind": "good", "label": "Klipper erfolgreich gestartet", "files": ["printer.cfg", "monolith_macros.cfg"]}]})
             if m == "server.monolith.diagnostics":
                 return reply(msg, {"filename": "monolith_diagnose_test.zip", "size": 22, "data": DIAG_ZIP_B64})
+            if m == "access.get_api_key":
+                return reply(msg, "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6")
+            if m == "access.post_api_key":
+                return reply(msg, "ffffeeeeddddccccbbbbaaaa99998888")
             if m == "machine.system_info":
                 return reply(msg, {"system_info": {"available_services": ["klipper", "moonraker", "crowsnest", "Spoolman"],
                     "service_state": {"klipper": {"active_state": "active", "sub_state": "running"},
@@ -440,6 +444,15 @@ def main():
                                 "params": [{"crowsnest": {"active_state": "active", "sub_state": "running"}}]}))
         page.wait_for_function("document.querySelector('#svc-list li[data-svc=crowsnest]').textContent.includes('läuft')")
         page.locator("[data-widget=services]").screenshot(path=os.path.join(OUT, "19_dienste.png"))
+        # Slicer-Verbindung: API-Schlüssel verborgen, anzeigen, neu erzeugen
+        assert page.text_content("#slicer-url") == "http://monolith.local"     # localhost -> Name im Netzwerk
+        assert "•" in page.text_content("#slicer-key")
+        page.click("#slicer-show")
+        assert page.text_content("#slicer-key") == "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6"
+        page.once("dialog", lambda d: d.accept())
+        page.click("#slicer-new")
+        page.wait_for_function("document.querySelector('#slicer-key').textContent.startsWith('ffff')")
+        page.locator("[data-widget=slicer]").screenshot(path=os.path.join(OUT, "20_slicer.png"))
         page.screenshot(path=os.path.join(OUT, "4_einstellungen.png"), full_page=True)
         assert not errors, errors
 

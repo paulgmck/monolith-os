@@ -994,7 +994,7 @@ function showTab(name) {
   if (name === "history") loadHistory();
   if (name === "spools") loadSpools();
   if (name === "calib") { calib.refresh().then(() => { admin._meshKey = null; admin.renderMesh(); }); meshPlan.refresh(); }
-  if (name === "settings" && App.can("admin")) { loadUsers(); loadNotifications(); admin.loadFiles(); admin.refreshUpdates(false); admin.loadServices(); }
+  if (name === "settings" && App.can("admin")) { loadUsers(); loadNotifications(); admin.loadFiles(); admin.refreshUpdates(false); admin.loadServices(); admin.loadSlicer(); }
   updateCameraStream();
   if (chart) chart.render();
   try { history.replaceState(null, "", "#" + name); } catch (e) { /* egal */ }
