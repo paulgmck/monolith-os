@@ -629,3 +629,14 @@ dialog h2 { font-size: 1.1rem; }
 .subtabs button.active { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
 @media (max-width: 760px) { .subtabs { order: 4; width: 100%; overflow-x: auto; flex-wrap: nowrap; } }
 .widget #cfg-text { flex: 1 1 auto; min-height: 360px; }
+
+/* ---------------------------------------------------------------- Extruder */
+.ext-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+@container (max-width: 440px) { .ext-grid { grid-template-columns: 1fr; } }
+.ext-pick { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ext-pick input { width: 74px; }
+.ext-actions { margin: 14px 0 6px; align-items: center; }
+.ext-actions .btn { min-height: 44px; flex: 1 1 140px; justify-content: center; }
+.ext-pa { padding-top: 12px; border-top: 1px solid var(--line); margin-top: 6px; }
+.ext-pa input { width: 100px; }
+.ext-save { margin-top: 8px; justify-content: space-between; flex-wrap: wrap; }

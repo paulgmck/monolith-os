@@ -138,7 +138,7 @@ const isMissing = (e) => e && (e.code === 404 || e.code === -32601 || /not found
 // =================================================================== App-Zustand
 const SUBSCRIBE = {
   print_stats: null, display_status: null, virtual_sdcard: ["progress"],
-  extruder: ["temperature", "target", "pressure_advance"], heater_bed: ["temperature", "target"],
+  extruder: ["temperature", "target", "pressure_advance", "smooth_time", "can_extrude"], heater_bed: ["temperature", "target"],
   toolhead: ["position", "homed_axes", "max_accel", "axis_minimum", "axis_maximum"], monolith: null, manual_probe: null,
   save_variables: ["variables"],
   bed_mesh: ["profile_name", "mesh_min", "mesh_max", "probed_matrix", "profiles"],

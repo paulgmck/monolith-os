@@ -243,6 +243,50 @@
         </div>
       </section>
 
+      <section data-widget="extruder" data-title="Extruder" class="card widget" data-need="bediener">
+        <div class="card-head">
+          <h2>Extruder</h2>
+          <span id="ext-cold" class="pill pill-warn" hidden>Düse zu kalt</span>
+        </div>
+        <div class="ext-grid">
+          <div class="stack">
+            <span class="label">Länge <span class="muted">mm</span></span>
+            <div class="ext-pick">
+              <div class="seg" id="ext-len-seg" role="group" aria-label="Länge">
+                <button data-len="1">1</button><button data-len="5">5</button><button data-len="10" class="active">10</button><button data-len="25">25</button><button data-len="50">50</button>
+              </div>
+              <input type="number" id="ext-len" min="0.1" max="200" step="0.1" value="10" aria-label="Länge in mm">
+            </div>
+          </div>
+          <div class="stack">
+            <span class="label">Geschwindigkeit <span class="muted">mm/s</span></span>
+            <div class="ext-pick">
+              <div class="seg" id="ext-speed-seg" role="group" aria-label="Geschwindigkeit">
+                <button data-speed="1">1</button><button data-speed="2">2</button><button data-speed="5" class="active">5</button><button data-speed="10">10</button>
+              </div>
+              <input type="number" id="ext-speed" min="0.5" max="30" step="0.5" value="5" aria-label="Geschwindigkeit in mm/s">
+            </div>
+          </div>
+        </div>
+        <div class="row ext-actions">
+          <button class="btn" id="ext-retract">↑ Zurückziehen</button>
+          <button class="btn btn-primary" id="ext-extrude">↓ Extrudieren</button>
+          <span class="muted small" id="ext-flow">≈ 12,0 mm³/s</span>
+        </div>
+        <div class="ext-grid ext-pa">
+          <label class="stack"><span class="label">Pressure Advance <span class="muted">s</span></span>
+            <span class="row tight"><input type="number" id="ext-pa" min="0" max="2" step="0.005">
+              <button class="btn btn-small" id="ext-pa-set">Setzen</button></span></label>
+          <label class="stack"><span class="label">Smooth Time <span class="muted">s</span></span>
+            <span class="row tight"><input type="number" id="ext-st" min="0" max="0.2" step="0.005">
+              <button class="btn btn-small" id="ext-st-set">Setzen</button></span></label>
+        </div>
+        <div class="row tight ext-save">
+          <span class="muted small" id="ext-pa-hint">Gilt bis zum nächsten Druckstart.</span>
+          <button class="btn btn-small" id="ext-pa-save">Als PA für PLA speichern</button>
+        </div>
+      </section>
+
       <section data-widget="maintenance" data-title="Wartung" class="card widget" data-need="bediener">
         <div class="card-head"><h2>Wartung</h2></div>
         <div class="row">

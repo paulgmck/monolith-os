@@ -406,8 +406,85 @@ class PrintControls {
     });
   }
 
+  // ================================================================ Extruder
+  bindExtruder() {
+    if (!this.q("#ext-extrude")) return;
+    const seg = (segSel, inpSel, key) => {
+      document.querySelectorAll(`${segSel} [data-${key}]`).forEach((b) => (b.onclick = () => {
+        this.q(inpSel).value = b.dataset[key];
+        document.querySelectorAll(`${segSel} button`).forEach((x) => x.classList.toggle("active", x === b));
+        this.renderFlow();
+      }));
+      this.q(inpSel).oninput = () => {
+        document.querySelectorAll(`${segSel} button`).forEach((x) => x.classList.toggle("active", x.dataset[key] === this.q(inpSel).value));
+        this.renderFlow();
+      };
+    };
+    seg("#ext-len-seg", "#ext-len", "len");
+    seg("#ext-speed-seg", "#ext-speed", "speed");
+    this.q("#ext-extrude").onclick = () => this.extrude(1);
+    this.q("#ext-retract").onclick = () => this.extrude(-1);
+    this.q("#ext-pa-set").onclick = () => this.setExtruderValue("ADVANCE", "#ext-pa", 0, 2);
+    this.q("#ext-st-set").onclick = () => this.setExtruderValue("SMOOTH_TIME", "#ext-st", 0, 0.2);
+    this.q("#ext-pa").onkeydown = (e) => { if (e.key === "Enter") this.q("#ext-pa-set").click(); };
+    this.q("#ext-st").onkeydown = (e) => { if (e.key === "Enter") this.q("#ext-st-set").click(); };
+    this.q("#ext-pa-save").onclick = () => {
+      const v = parseFloat(this.q("#ext-pa").value);
+      const mat = this.currentMaterial();
+      if (!isFinite(v) || v < 0 || v > 2) { App.toast("Pressure Advance: 0 bis 2", true); return; }
+      this.send(`MONOLITH_SET_PA MATERIAL=${mat.toUpperCase()} VALUE=${v}`).then(() => App.toast(`PA ${v} für ${mat.toUpperCase()} gespeichert`));
+    };
+    this.renderFlow();
+  }
+
+  extrude(dir) {
+    const len = parseFloat(this.q("#ext-len").value), speed = parseFloat(this.q("#ext-speed").value);
+    if (!(len > 0 && len <= 200)) { App.toast("Länge: 0,1 bis 200 mm", true); return; }
+    if (!(speed > 0 && speed <= 30)) { App.toast("Geschwindigkeit: 0,5 bis 30 mm/s", true); return; }
+    if (this.printing()) { App.toast("Während eines Drucks nicht möglich", true); return; }
+    const ex = App.state.extruder || {};
+    if (ex.can_extrude === false) { App.toast("Düse zu kalt – erst aufheizen (mind. 170 °C)", true); return; }
+    this.send(`SAVE_GCODE_STATE NAME=_ext\nM83\nG1 E${dir * len} F${Math.round(speed * 60)}\nRESTORE_GCODE_STATE NAME=_ext`);
+  }
+
+  setExtruderValue(param, sel, min, max) {
+    const v = parseFloat(String(this.q(sel).value).replace(",", "."));
+    if (!isFinite(v) || v < min || v > max) { App.toast(`Wert zwischen ${min} und ${max}`, true); return; }
+    this.extEdit = Date.now();
+    this.send(`SET_PRESSURE_ADVANCE ${param}=${v}`);
+  }
+
+  renderFlow() {
+    const speed = parseFloat(this.q("#ext-speed").value) || 0;
+    const area = Math.PI * (1.75 / 2) ** 2;
+    this.q("#ext-flow").textContent = `≈ ${fmtNum(speed * area, 1)} mm³/s Filament`;
+  }
+
+  renderExtruder() {
+    if (!this.q("#ext-extrude")) return;
+    const ex = App.state.extruder || {};
+    const cold = ex.can_extrude === false;
+    this.q("#ext-cold").hidden = !cold;
+    const busy = this.printing();
+    this.q("#ext-extrude").disabled = this.q("#ext-retract").disabled = cold || busy;
+    this.q("#ext-extrude").title = this.q("#ext-retract").title = cold ? "Düse zu kalt – erst aufheizen (mind. 170 °C)" : busy ? "Während eines Drucks gesperrt" : "";
+    const recent = Date.now() - (this.extEdit || 0) < 1500;
+    for (const [sel, v, d] of [["#ext-pa", ex.pressure_advance, 4], ["#ext-st", ex.smooth_time, 3]]) {
+      const el = this.q(sel);
+      if (v == null || recent || document.activeElement === el) continue;
+      el.value = (+v).toFixed(d).replace(/0+$/, "").replace(/\.$/, ".0");
+    }
+    const mat = this.currentMaterial().toUpperCase();
+    this.q("#ext-pa-save").textContent = `Als PA für ${mat} speichern`;
+    const saved = this.vars()["pa_" + this.currentMaterial()];
+    this.q("#ext-pa-hint").textContent = saved != null
+      ? `Gespeichert für ${mat}: ${fmtNum(saved, 4)} – Änderungen gelten bis zum nächsten Druckstart.`
+      : `Gilt bis zum nächsten Druckstart. Für ${mat} ist noch kein PA gespeichert.`;
+  }
+
   // ================================================================ gemeinsam
   bind() {
+    this.bindExtruder();
     this.factorEdit = {};
     this.bindFactors();
     const gf = this.q("#goto-form");
@@ -425,6 +502,7 @@ class PrintControls {
     this.renderFirstLayer();
     this.renderFactors();
     this.renderGoto();
+    this.renderExtruder();
     const z = this.zOffset(), printing = this.printing();
     this.baby.forEach((b) => b.render(z, printing));
     const pb = this.q("#print-babystep");

@@ -714,6 +714,28 @@ def main():
                 "print_stats": {"state": "complete"}, "filament_switch_sensor filament": {"filament_detected": True}}, 1]}))
         page.wait_for_selector("#pause-panel", state="hidden")
         assert page.is_hidden("[data-widget=objects]")
+        # Extruder-Karte (Druck ist fertig, Düse heiß)
+        for ws in h.sockets:
+            ws.send(json.dumps({"jsonrpc": "2.0", "method": "notify_status_update", "params": [{
+                "extruder": {"can_extrude": True, "pressure_advance": 0.04, "smooth_time": 0.04}}, 1]}))
+        page.wait_for_function("document.querySelector('#ext-pa').value === '0.04'")
+        page.click("#ext-len-seg [data-len='25']"); page.click("#ext-speed-seg [data-speed='2']")
+        page.click("#ext-extrude")
+        page.click("#ext-retract")
+        page.fill("#ext-pa", "0.055"); page.click("#ext-pa-set")
+        page.fill("#ext-st", "0.03"); page.press("#ext-st", "Enter")
+        page.click("#ext-pa-save")
+        page.wait_for_timeout(300)
+        scripts = [m["params"]["script"] for m in sent if m["method"] == "printer.gcode.script"]
+        assert any("G1 E25 F120" in x for x in scripts) and any("G1 E-25 F120" in x for x in scripts), scripts[-6:]
+        assert "SET_PRESSURE_ADVANCE ADVANCE=0.055" in scripts and "SET_PRESSURE_ADVANCE SMOOTH_TIME=0.03" in scripts
+        assert "MONOLITH_SET_PA MATERIAL=PLA VALUE=0.055" in scripts, scripts[-4:]
+        assert "mm³/s" in page.text_content("#ext-flow")
+        for ws in h.sockets:
+            ws.send(json.dumps({"jsonrpc": "2.0", "method": "notify_status_update", "params": [{"extruder": {"can_extrude": False}}]}))
+        page.wait_for_selector("#ext-cold:not([hidden])")
+        assert page.is_disabled("#ext-extrude")
+        page.locator("[data-widget=extruder]").screenshot(path=os.path.join(OUT, "23_extruder.png"))
         # Geschwindigkeit/Fluss und Position anfahren (Druck ist fertig)
         page.fill("#f-speed", "150"); page.press("#f-speed", "Enter")
         page.click("[data-factor=flow] [data-fstep='1']")

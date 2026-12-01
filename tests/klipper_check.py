@@ -143,7 +143,10 @@ gcode:
                  "M600\n" + W("reason", "filament_change") + "RESUME\n" +
                  "SET_GCODE_OFFSET Z_ADJUST=-0.05 MOVE=1\n" + W("zoff", "-0.05") +
                  "PRINT_START MATERIAL=PLA+\n" + W("material", "pla") + W("target", "210") + "PRINT_END\n" +
-                 "LOAD_FILAMENT\nUNLOAD_FILAMENT TEMP=200\n")
+                 "LOAD_FILAMENT\nUNLOAD_FILAMENT TEMP=200\n"
+                 # Extruder-Karte der App
+                 "M109 S210\nSAVE_GCODE_STATE NAME=_ext\nM83\nG1 E10 F300\nG1 E-5 F300\nRESTORE_GCODE_STATE NAME=_ext\n"
+                 "SET_PRESSURE_ADVANCE SMOOTH_TIME=0.03\nSET_PRESSURE_ADVANCE ADVANCE=0.05\n" + W("pa", "0.05"))
     sensor_cfg = open(os.path.join(ROOT, "config", "optional", "monolith_filament_sensor.cfg")).read()
     sensor = ("MONOLITH_SET_MESH MODE=off\nSET_FILAMENT_SENSOR SENSOR=filament ENABLE=0\nPRINT_START\nG1 X50 Y50 Z3 F6000\n"
               "PAUSE REASON=runout\nRESUME\n" + W("paused", "0") + "PRINT_END\n")
