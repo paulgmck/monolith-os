@@ -280,11 +280,16 @@ async function logout() {
 async function onOpen() {
   setConn("Verbinde …", "pill-warn");
   const ident = { client_name: "MonolithONE App", version: "0.9.0", type: "web", url: "https://monolith.example" };
-  if (App.token) ident.access_token = App.token;
+  const usedToken = App.token;
+  if (usedToken) ident.access_token = usedToken;
   try {
     await App.api.call("server.connection.identify", ident);
   } catch (e) {
-    if (App.token && (await tryRefresh())) { App.api.reconnect(); return; }
+    // Inzwischen neu angemeldet? Dann gilt diese (alte) Verbindung nicht mehr –
+    // auf keinen Fall die frischen Tokens löschen.
+    if (App.token && App.token !== usedToken) { App.api.reconnect(); return; }
+    if (usedToken && (await tryRefresh())) { App.api.reconnect(); return; }
+    if (App.token !== usedToken) { App.api.reconnect(); return; }
     saveTokens(null, null);
     if (isAuthError(e)) {
       // Moonraker verlangt eine Anmeldung: Dialog zeigen statt endlos neu zu verbinden

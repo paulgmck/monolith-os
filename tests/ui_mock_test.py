@@ -505,7 +505,7 @@ def main():
             page.wait_for_function("document.querySelector('#print-file').textContent.includes('halterung')", timeout=15000)
         except Exception:
             page.screenshot(path="/tmp/fail.png")
-            print("DBG", page.evaluate("[document.querySelector('#print-file').textContent, document.querySelector('#conn').textContent, document.querySelector('#login-dialog').open]"))
+            print("DBG", page.evaluate("[document.querySelector('#print-file').textContent, document.querySelector('#conn').textContent, document.querySelector('#login-dialog').open, document.querySelector('#login-msg').textContent, !!App.token, document.querySelector('#login-user').value]"), [m['method'] for m in sent][-12:])
             raise
         page.click("#user-chip")
         page.screenshot(path=os.path.join(OUT, "17_profilmenue_mobil.png"))
