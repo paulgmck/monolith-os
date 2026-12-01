@@ -13,9 +13,14 @@ HOST=monolith
 # --- Alle Pakete aktualisieren, damit ein frisch geflashter Pi nicht erst
 #     Hunderte Updates laden muss (Basis-Image ist älter)
 export DEBIAN_FRONTEND=noninteractive
+# Im chroot gibt es kein /sys – "MODULES=dep" scheitert beim Kernel-Update.
+# Für den Bau alle gängigen Module ins initramfs packen (funktioniert auf jedem Pi);
+# spätere Kernel-Updates auf dem Pi nutzen wieder die Standardeinstellung.
+echo "MODULES=most" > /etc/initramfs-tools/conf.d/zz-monolith-build
 apt-get update
 apt-get -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold full-upgrade
 apt-get -y autoremove --purge
+rm -f /etc/initramfs-tools/conf.d/zz-monolith-build
 
 # --- Benutzer "monolith" (Raspberry Pi OS hat keinen fertigen Benutzer mehr)
 if id pi >/dev/null 2>&1 && ! id "$USERNAME" >/dev/null 2>&1; then
