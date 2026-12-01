@@ -216,6 +216,12 @@ class PrintControls {
   }
 
   // ================================================================ Pause & Filament-Sensor
+  /** Sensor nur, wenn Klipper ihn wirklich meldet (sonst liefert Moonraker ein leeres Objekt). */
+  sensor() {
+    const s = App.state["filament_switch_sensor filament"];
+    return s && typeof s.filament_detected === "boolean" ? s : null;
+  }
+
   renderPause() {
     const ps = App.state.print_stats || {};
     const st = App.state["gcode_macro _MONOLITH_STATE"] || {};
@@ -228,7 +234,7 @@ class PrintControls {
       this.q("#pause-text").textContent = text;
       panel.classList.toggle("is-alert", st.pause_reason === "runout");
     }
-    const sensor = App.state["filament_switch_sensor filament"];
+    const sensor = this.sensor();
     const fs = this.q("#fil-sensor");
     fs.hidden = !sensor;
     if (sensor) {
@@ -244,7 +250,7 @@ class PrintControls {
   /** Vor dem Druck: Filament da? Reicht die Spule? Passt das Material? */
   async confirmPrint(filename) {
     const warn = [];
-    const sensor = App.state["filament_switch_sensor filament"];
+    const sensor = this.sensor();
     if (sensor && sensor.enabled !== false && !sensor.filament_detected) warn.push("Der Filament-Sensor meldet: kein Filament eingelegt.");
     try {
       const [meta, st] = await Promise.all([
