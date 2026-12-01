@@ -145,7 +145,10 @@ gcode:
                  W("x", "100") + W("y", "100") + W("z", "2") +
                  "M600\n" + W("reason", "filament_change") + "RESUME\n" +
                  "SET_GCODE_OFFSET Z_ADJUST=-0.05 MOVE=1\n" + W("zoff", "-0.05") +
-                 "PRINT_START MATERIAL=PLA+\n" + W("material", "pla") + W("target", "210") + "PRINT_END\n" +
+                 "PRINT_START MATERIAL=PLA+\n" + W("material", "pla") + W("target", "210") + "PRINT_END\n"
+                 # anderer Makro-Name und Parameter aus Slicer-Profilen
+                 "START_PRINT BED_TEMP=70 EXTRUDER_TEMP=230 FILAMENT_TYPE=PETG\n" + W("target", "230") + W("bed", "70")
+                 + W("material", "petg") + "END_PRINT\n" +
                  "LOAD_FILAMENT\nUNLOAD_FILAMENT TEMP=200\n"
                  # Extruder-Karte der App
                  "M109 S210\nSAVE_GCODE_STATE NAME=_ext\nM83\nG1 E10 F300\nG1 E-5 F300\nRESTORE_GCODE_STATE NAME=_ext\n"
