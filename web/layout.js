@@ -50,8 +50,8 @@ const LICON = {
 };
 
 const PAGE_NAMES = { overview: "Übersicht", files: "Dateien", history: "Verlauf", spools: "Spulen", calib: "Kalibrierung",
-  "settings-printer": "Admin · Drucker", "settings-access": "Admin · Benutzer & Zugang",
-  "settings-updates": "Admin · Updates & Sicherungen", "settings-system": "Admin · System" };
+  "settings-printer": "Einstellungen · Drucker", "settings-access": "Einstellungen · Benutzer & Zugang",
+  "settings-updates": "Einstellungen · Updates & Sicherungen", "settings-system": "Einstellungen · System" };
 
 class LayoutManager {
   constructor() {

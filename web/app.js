@@ -345,7 +345,7 @@ function applyRole() {
   $("#user-pop-role").textContent = ROLE_LABEL[App.role] + (trusted ? " – jeder im Netzwerk hat Zugriff" : "");
   $("#user-pop-logout").hidden = trusted;
   $("#account-info").textContent = trusted
-    ? "Keine Anmeldung aktiv – jeder im Netzwerk hat vollen Zugriff. Unter Admin-Einstellungen → Benutzer & Rechte ein Konto anlegen, um das zu ändern."
+    ? "Keine Anmeldung aktiv – jeder im Netzwerk hat vollen Zugriff. Unter Einstellungen → Benutzer & Zugang ein Konto anlegen, um das zu ändern."
     : `Angemeldet als ${App.username} (${ROLE_LABEL[App.role]}).`;
   $("#password-form").hidden = trusted;
   $("#logout").hidden = trusted;
@@ -984,7 +984,7 @@ async function loadNotifications() {
 
 // =================================================================== Bedienelemente
 const TAB_TITLE = { overview: "Übersicht", files: "Dateien", history: "Verlauf", spools: "Spulen",
-                    calib: "Kalibrierung", settings: "Admin" };
+                    calib: "Kalibrierung", settings: "Einstellungen" };
 const SETTINGS_SUBS = ["printer", "access", "updates", "system"];
 let lastSettingsSub = "printer";
 
