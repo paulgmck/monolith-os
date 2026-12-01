@@ -279,7 +279,7 @@ async function logout() {
 // =================================================================== Verbindungsablauf
 async function onOpen() {
   setConn("Verbinde …", "pill-warn");
-  const ident = { client_name: "MonolithONE App", version: "0.8.0", type: "web", url: "https://monolith.example" };
+  const ident = { client_name: "MonolithONE App", version: "0.9.0", type: "web", url: "https://monolith.example" };
   if (App.token) ident.access_token = App.token;
   try {
     await App.api.call("server.connection.identify", ident);

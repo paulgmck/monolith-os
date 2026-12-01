@@ -54,7 +54,7 @@ jobs:
         run: |
           NAME="monolithOS-${{ steps.v.outputs.version }}.img"
           sudo mv build/output.img "$NAME"
-          sudo chown "$USER" "$NAME"
+          sudo chown "$(id -u):$(id -g)" "$NAME"
           # Inhalt prüfen: Dienste, Konfiguration, Firmware
           LOOP=$(sudo losetup -fP --show "$NAME")
           mkdir -p mnt
