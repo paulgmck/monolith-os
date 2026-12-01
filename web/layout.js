@@ -12,7 +12,7 @@ const WIDGET_DEFAULTS = {
   "spool-active": { w: 2 }, "spool-list": { w: 4 }, materials: { w: 6 },
   mesh: { w: 6 }, "mesh-plan": { w: 6 }, "first-layer": { w: 6 }, shaper: { w: 6 }, pa: { w: 6 },
   account: { w: 2 }, device: { w: 2 }, users: { w: 2 }, notify: { w: 2 }, cams: { w: 2 },
-  config: { w: 6 }, backups: { w: 2 }, updates: { w: 2 }, diag: { w: 2 }, setup: { w: 2 },
+  config: { w: 6 }, backups: { w: 2 }, updates: { w: 2 }, diag: { w: 2 }, services: { w: 4 }, setup: { w: 2 },
 };
 
 const ICON = {

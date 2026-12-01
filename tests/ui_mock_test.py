@@ -225,6 +225,12 @@ def make_handler(role="admin", setup_done=True, login_required=False, sent=None)
                     {"id": "20261130-201500", "time": NOW - 1500, "kind": "good", "label": "Klipper erfolgreich gestartet", "files": ["printer.cfg", "monolith_macros.cfg"]}]})
             if m == "server.monolith.diagnostics":
                 return reply(msg, {"filename": "monolith_diagnose_test.zip", "size": 22, "data": DIAG_ZIP_B64})
+            if m == "machine.system_info":
+                return reply(msg, {"system_info": {"available_services": ["klipper", "moonraker", "crowsnest", "Spoolman"],
+                    "service_state": {"klipper": {"active_state": "active", "sub_state": "running"},
+                                      "moonraker": {"active_state": "active", "sub_state": "running"},
+                                      "crowsnest": {"active_state": "failed", "sub_state": "failed"},
+                                      "Spoolman": {"active_state": "active", "sub_state": "running"}}}})
             if m == "machine.update.status":
                 return reply(msg, {"busy": False, "version_info": {
                     "system": {"name": "system", "configured_type": "system", "package_count": 3, "package_list": ["a", "b", "c"]},
@@ -420,6 +426,20 @@ def main():
         assert any(m["method"] == "printer.gcode.script" and 'SERIAL="MONO1-000077"' in m["params"]["script"] for m in sent)
         assert any(m["method"] == "server.database.post_item" and m["params"].get("key") == "settings"
                    and m["params"]["value"].get("device", {}).get("maker") == "Monolith GmbH" for m in sent)
+        # Dienste: Status und Neustart einzeln
+        page.wait_for_selector("#svc-list li[data-svc=crowsnest]")
+        assert page.locator("#svc-list li").count() == 4
+        assert page.text_content("#svc-list li[data-svc=klipper]").count("Klipper") >= 1
+        assert "Fehler" in page.text_content("#svc-list li[data-svc=crowsnest]")
+        assert page.locator("#svc-list li[data-svc=moonraker] [data-svc-do=stop]").count() == 0   # App würde sich abschalten
+        page.click("#svc-list li[data-svc=crowsnest] [data-svc-do=restart]")
+        page.wait_for_timeout(200)
+        assert any(m["method"] == "machine.services.restart" and m["params"] == {"service": "crowsnest"} for m in sent)
+        for ws in h.sockets:
+            ws.send(json.dumps({"jsonrpc": "2.0", "method": "notify_service_state_changed",
+                                "params": [{"crowsnest": {"active_state": "active", "sub_state": "running"}}]}))
+        page.wait_for_function("document.querySelector('#svc-list li[data-svc=crowsnest]').textContent.includes('läuft')")
+        page.locator("[data-widget=services]").screenshot(path=os.path.join(OUT, "19_dienste.png"))
         page.screenshot(path=os.path.join(OUT, "4_einstellungen.png"), full_page=True)
         assert not errors, errors
 

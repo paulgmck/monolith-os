@@ -585,3 +585,11 @@ dialog h2 { font-size: 1.1rem; }
   .hero-progress { display: block; }
   .hero-pct { font-size: 3rem; }
 }
+
+/* ---------------------------------------------------------------- Dienste */
+.svc-list { list-style: none; margin: 6px 0 0; padding: 0; }
+.svc-list li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.svc-name { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; }
+.svc-actions { display: flex; gap: 6px; min-width: 196px; justify-content: flex-end; }
+.svc-system { margin-top: 12px; align-items: center; }
+.svc-system .muted { margin-right: auto; }

@@ -420,6 +420,7 @@ function onNotify(method, params) {
     case "notify_active_spool_set": App.activeSpoolId = params[0] && params[0].spool_id; renderSpools(); break;
     case "notify_spoolman_status_changed": loadSpools(); break;
     case "notify_webcams_changed": loadWebcams(); break;
+    case "notify_service_state_changed": if (admin) admin.onServiceState(params[0]); break;
     case "notify_update_response": if (admin) admin.onUpdateResponse(params[0]); break;
     case "notify_update_refreshed": if (admin && params[0]) admin.renderUpdates(params[0]); break;
     case "notify_user_logged_out": if (params[0] && params[0].username === App.username) { saveTokens(null, null); App.api.reconnect(); } break;
@@ -988,7 +989,7 @@ function showTab(name) {
   if (name === "history") loadHistory();
   if (name === "spools") loadSpools();
   if (name === "calib") { calib.refresh().then(() => { admin._meshKey = null; admin.renderMesh(); }); meshPlan.refresh(); }
-  if (name === "settings" && App.can("admin")) { loadUsers(); loadNotifications(); admin.loadFiles(); admin.refreshUpdates(false); }
+  if (name === "settings" && App.can("admin")) { loadUsers(); loadNotifications(); admin.loadFiles(); admin.refreshUpdates(false); admin.loadServices(); }
   updateCameraStream();
   if (chart) chart.render();
   try { history.replaceState(null, "", "#" + name); } catch (e) { /* egal */ }

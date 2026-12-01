@@ -178,7 +178,7 @@ else
 fi
 
 # Moonraker darf Klipper/Moonraker neu starten
-printf '%s\n' klipper moonraker crowsnest Spoolman > "$DATA_DIR/moonraker.asvc"
+printf '%s\n' klipper moonraker klipper-mcu crowsnest Spoolman > "$DATA_DIR/moonraker.asvc"
 
 # --------------------------------------------------------------------- Kamera (crowsnest)
 if [ "$INSTALL_CAMERA" = "1" ]; then

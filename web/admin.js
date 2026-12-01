@@ -56,6 +56,25 @@ function lintConfig(text) {
   return issues;
 }
 
+const SERVICE_INFO = {
+  klipper: { label: "Klipper", text: "Druckersteuerung" },
+  moonraker: { label: "Moonraker", text: "Schnittstelle zur App" },
+  crowsnest: { label: "Kamera", text: "Kamerabild (crowsnest)" },
+  Spoolman: { label: "Spulenverwaltung", text: "Filament-Datenbank" },
+  "klipper-mcu": { label: "Pi-Sensor", text: "Pi als Zusatz-MCU (Beschleunigungssensor)" },
+  nginx: { label: "Webserver", text: "liefert die App aus" },
+};
+
+function serviceWord(st) {
+  const a = st.active_state, sub = st.sub_state;
+  if (a === "active") return ["pill-ok", "läuft"];
+  if (a === "activating" || a === "reloading") return ["pill-warn", "startet …"];
+  if (a === "deactivating") return ["pill-warn", "stoppt …"];
+  if (a === "failed") return ["pill-off", "Fehler"];
+  if (a === "inactive") return ["", "gestoppt"];
+  return ["", sub || a || "–"];
+}
+
 class AdminTools {
   constructor() {
     this.file = null;
@@ -81,6 +100,9 @@ class AdminTools {
     this.q("#cfg-save").onclick = () => this.save();
     this.q("#backup-now").onclick = () => this.createBackup();
     this.q("#diag-run").onclick = () => this.diagnostics();
+    this.q("#svc-refresh").onclick = () => this.loadServices();
+    this.q("#svc-reboot").onclick = () => this.machine("reboot");
+    this.q("#svc-shutdown").onclick = () => this.machine("shutdown");
     this.q("#upd-refresh").onclick = () => this.refreshUpdates(true);
     this.q("#upd-all").onclick = () => this.upgrade(null);
     this.q("#mesh-run").onclick = () => this.runMesh();
@@ -90,6 +112,78 @@ class AdminTools {
       this.q("#mesh-table-toggle").textContent = t.hidden ? "Als Tabelle" : "Tabelle ausblenden";
     };
     this.meshMap = new BedMeshMap(this.q("#mesh-map"));
+  }
+
+  // ================================================================ Dienste
+  async loadServices() {
+    try {
+      const r = await App.api.call("machine.system_info");
+      const si = (r && r.system_info) || {};
+      this.services = si.available_services || [];
+      this.svcState = Object.assign({}, si.service_state || {});
+    } catch (e) { this.services = []; this.svcError = e.message; }
+    this.renderServices();
+  }
+
+  onServiceState(changes) {
+    if (!this.svcState) return;
+    for (const [name, st] of Object.entries(changes || {})) this.svcState[name] = Object.assign({}, this.svcState[name], st);
+    this.renderServices();
+  }
+
+  renderServices() {
+    const ul = this.q("#svc-list");
+    if (!this.services || !this.services.length) {
+      ul.innerHTML = `<li class="muted">${escapeHtml(this.svcError || "Keine Dienste freigegeben (moonraker.asvc).")}</li>`;
+      return;
+    }
+    const order = Object.keys(SERVICE_INFO);
+    const list = this.services.slice().sort((a, b) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99));
+    ul.innerHTML = list.map((name) => {
+      const info = SERVICE_INFO[name] || { label: name, text: "" };
+      const st = (this.svcState || {})[name] || {};
+      const [pill, word] = serviceWord(st);
+      const running = st.active_state === "active";
+      const self = name === "moonraker";
+      return `<li data-svc="${escapeHtml(name)}">
+        <div class="svc-name"><b>${escapeHtml(info.label)}</b><span class="muted small">${escapeHtml(info.text)} · <span class="mono">${escapeHtml(name)}</span></span></div>
+        <span class="pill ${pill}">${word}</span>
+        <div class="svc-actions">
+          <button class="btn btn-small" data-svc-do="restart">Neu starten</button>
+          ${self ? "" : running ? '<button class="btn btn-small btn-ghost" data-svc-do="stop">Stoppen</button>'
+                                : '<button class="btn btn-small btn-ghost" data-svc-do="start">Starten</button>'}
+        </div></li>`;
+    }).join("");
+    ul.querySelectorAll("[data-svc-do]").forEach((b) => {
+      b.onclick = () => this.serviceAction(b.closest("li").dataset.svc, b.dataset.svcDo);
+    });
+  }
+
+  async serviceAction(name, action) {
+    const info = SERVICE_INFO[name] || { label: name };
+    const st = (App.state.print_stats || {}).state;
+    const printing = st === "printing" || st === "paused";
+    if (printing && (name === "klipper" || (name === "klipper-mcu"))) {
+      if (!confirm(`Es läuft ein Druck. ${info.label} ${action === "stop" ? "stoppen" : "neu starten"} bricht ihn ab.\n\nTrotzdem?`)) return;
+    } else if (action === "stop" && !confirm(`${info.label} stoppen?`)) return;
+    if (name === "moonraker") App.toast("Moonraker startet neu – die App verbindet sich gleich wieder.");
+    try {
+      await App.api.call(`machine.services.${action}`, { service: name });
+      if (name !== "moonraker") App.toast(`${info.label}: ${action === "restart" ? "wird neu gestartet" : action === "stop" ? "gestoppt" : "gestartet"}`);
+    } catch (e) {
+      if (name !== "moonraker") App.toast(e.message, true);
+    }
+  }
+
+  machine(what) {
+    const text = what === "reboot"
+      ? "Raspberry Pi neu starten? Die App ist etwa eine Minute nicht erreichbar."
+      : "Raspberry Pi herunterfahren? Danach nur durch Aus- und Einstecken wieder einschalten.";
+    const st = (App.state.print_stats || {}).state;
+    if (st === "printing" || st === "paused") { App.toast("Erst den Druck beenden.", true); return; }
+    if (!confirm(text)) return;
+    App.api.call(`machine.${what}`).catch(() => {});
+    App.toast(what === "reboot" ? "Pi startet neu …" : "Pi fährt herunter …");
   }
 
   // ================================================================ Konfiguration
