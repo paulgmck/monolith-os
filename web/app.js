@@ -1021,7 +1021,7 @@ function bindUi() {
     applyTheme(mode);
   }));
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => applyTheme(storageGet("monolith.theme") || "auto"));
-  $("#layout-edit").onclick = () => layout.setEditing(!layout.editing);
+  $("#layout-edit").onclick = () => layout.open();
   $("#files-sort").onchange = () => renderFiles([...document.querySelectorAll("#files .file-dir")].map((d) => ({ dirname: d.textContent })));
   $("#device-form").onsubmit = (ev) => { ev.preventDefault(); run(saveDevice); };
 

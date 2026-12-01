@@ -378,19 +378,36 @@ def main():
         assert page.locator("#files .file-dir").count() == 1          # .thumbs ausgeblendet
         assert "1:47:00" in page.text_content("#files")
         page.screenshot(path=os.path.join(OUT, "14_dateien.png"), full_page=True)
-        # Widgets anpassen
+        # Oberfläche anpassen: Spalten, Reihenfolge, Ein-/Ausblenden je Gerätegröße
         page.click("[data-tab=overview]")
+        page.wait_for_timeout(300)
+        # Gleich hohe Kacheln: Druck und Kamera stehen in Zeile 1 nebeneinander
+        bp = page.locator("[data-widget=print]").bounding_box(); bc = page.locator("[data-widget=camera]").bounding_box()
+        assert abs(bp["y"] - bc["y"]) < 2 and abs(bp["height"] - bc["height"]) < 2, (bp, bc)
         page.click("#layout-edit")
-        page.click("[data-widget=temps] .widget-tools [data-w='6']")
-        assert page.get_attribute("[data-widget=temps]", "data-w") == "6"
-        page.click("[data-widget=maintenance] .widget-tools [data-hide]")
+        page.wait_for_selector("#layout-dialog[open] .ld-col")
+        assert page.get_attribute("#layout-dialog [data-dev=desktop]", "aria-pressed") == "true"   # 1280 px = Desktop
+        assert page.locator("#layout-dialog .ld-col").count() == 2
+        page.uncheck("#layout-dialog [data-toggle=maintenance]")
         assert not page.is_visible("[data-widget=maintenance]")
-        page.screenshot(path=os.path.join(OUT, "15_widgets_bearbeiten.png"), full_page=True)
-        page.click(".widget-tray [data-show=maintenance]")
-        page.click("#layout-edit")
-        page.wait_for_timeout(600)
+        page.click("#layout-dialog [data-ncols='3']")
+        assert page.locator("#layout-dialog .ld-col").count() == 3
+        page.click("#layout-dialog .ld-item[data-id=console] [data-mv=up]")
+        page.screenshot(path=os.path.join(OUT, "15_oberflaeche_anpassen.png"))
+        page.click("#layout-dialog [data-dev=mobile]")
+        assert page.locator("#layout-dialog .ld-col").count() == 1
+        page.click("#layout-dialog [data-dev=desktop]")
+        page.check("#layout-dialog [data-toggle=maintenance]")
+        page.click("#layout-dialog [data-ld-done]")
+        page.wait_for_timeout(700)
+        cols = page.evaluate("getComputedStyle(document.querySelector('#tab-overview')).gridTemplateColumns.split(' ').length")
+        assert cols == 3, cols
         lay = [m for m in sent if m["method"] == "server.database.post_item" and m["params"]["namespace"] == "monolith_user"]
-        assert lay and lay[-1]["params"]["value"]["overview"]["size"]["temps"]["w"] == 6, lay[-1:]
+        assert lay and len(lay[-1]["params"]["value"]["tabs"]["overview"]["desktop"]["cols"]) == 3, lay[-1:]
+        page.screenshot(path=os.path.join(OUT, "15b_drei_spalten.png"), full_page=True)
+        # zurück auf Standard
+        page.click("#layout-edit"); page.click("#layout-dialog [data-ld-reset]"); page.click("#layout-dialog [data-ld-done]")
+        page.wait_for_timeout(300)
         # Hell/Dunkel über das Profil-Menü
         page.click("#user-chip")
         page.click("[data-theme-set=dark]")

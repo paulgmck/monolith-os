@@ -1,39 +1,80 @@
-/* Anpassbare Widgets: Reihenfolge, Breite, Höhe und Sichtbarkeit je Seite.
+/* Anpassbare Seiten: Widgets in Spalten anordnen, ein- und ausblenden.
+ * Je Seite und Gerätegröße (Handy, Tablet, Desktop, Breitbild) eigene Anordnung.
+ * Die Kacheln einer Zeile sind gleich hoch, die letzte Kachel jeder Spalte
+ * reicht bis ganz unten – so schließen alle Spalten bündig ab.
  * Gespeichert pro Benutzer in Moonrakers Datenbank (Namespace monolith_user),
  * ersatzweise lokal im Browser. */
 "use strict";
 
-const WIDGET_WIDTHS = [[2, "⅓"], [3, "½"], [4, "⅔"], [6, "Ganz"]];
-const WIDGET_HEIGHTS = [["auto", "Auto"], ["m", "Mittel"], ["l", "Groß"]];
-const WIDGET_DEFAULTS = {
-  print: { w: 3 }, objects: { w: 3 }, camera: { w: 3, h: "m" }, temps: { w: 3 }, motion: { w: 3 }, maintenance: { w: 3 }, console: { w: 6 },
-  files: { w: 6 },
-  stats: { w: 6 }, jobs: { w: 6 },
-  "spool-active": { w: 2 }, "spool-list": { w: 4 }, materials: { w: 6 },
-  mesh: { w: 6 }, "mesh-plan": { w: 6 }, "first-layer": { w: 6 }, shaper: { w: 6 }, pa: { w: 6 },
-  account: { w: 2 }, device: { w: 2 }, users: { w: 2 }, notify: { w: 2 }, cams: { w: 2 },
-  config: { w: 6 }, backups: { w: 2 }, updates: { w: 2 }, diag: { w: 2 }, services: { w: 4 }, setup: { w: 2 }, slicer: { w: 4 },
+const DEVICES = [
+  { id: "mobile", label: "Handy", max: 1, min: 0,
+    icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/></svg>' },
+  { id: "tablet", label: "Tablet", max: 2, min: 760,
+    icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M17.5 12h.01"/></svg>' },
+  { id: "desktop", label: "Desktop", max: 3, min: 1200,
+    icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M9 20h6M12 16v4"/></svg>' },
+  { id: "wide", label: "Breitbild", max: 4, min: 1800,
+    icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="1.5" y="5" width="21" height="11" rx="1.5"/><path d="M8 20h8M12 16v4"/></svg>' },
+];
+
+/* Standard-Spaltenzahl je Seite und Gerät; optional feste Startaufteilung */
+const PAGE_DEFAULTS = {
+  overview: {
+    cols: { mobile: 1, tablet: 2, desktop: 2, wide: 3 },
+    preset: {
+      2: [["print", "objects", "temps", "maintenance"], ["camera", "motion", "console"]],
+      3: [["print", "objects", "maintenance"], ["camera", "temps"], ["motion", "console"]],
+    },
+  },
+  files: { cols: { mobile: 1, tablet: 1, desktop: 1, wide: 1 } },
+  history: { cols: { mobile: 1, tablet: 1, desktop: 1, wide: 2 } },
+  spools: { cols: { mobile: 1, tablet: 2, desktop: 2, wide: 2 },
+    preset: { 2: [["spool-active", "materials"], ["spool-list"]] } },
+  calib: { cols: { mobile: 1, tablet: 1, desktop: 2, wide: 2 },
+    preset: { 2: [["first-layer", "mesh", "pa"], ["mesh-plan", "shaper"]] } },
+  settings: { cols: { mobile: 1, tablet: 2, desktop: 2, wide: 3 },
+    preset: {
+      2: [["config", "updates", "services", "backups"], ["device", "users", "slicer", "notify", "cams", "diag", "setup", "account"]],
+    } },
 };
 
-const ICON = {
-  drag: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="5" cy="4" r="1.3"/><circle cx="11" cy="4" r="1.3"/><circle cx="5" cy="8" r="1.3"/><circle cx="11" cy="8" r="1.3"/><circle cx="5" cy="12" r="1.3"/><circle cx="11" cy="12" r="1.3"/></svg>',
-  up: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 10l4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-  down: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-  hide: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+const LICON = {
+  drag: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="5.5" cy="3.5" r="1.2"/><circle cx="10.5" cy="3.5" r="1.2"/><circle cx="5.5" cy="8" r="1.2"/><circle cx="10.5" cy="8" r="1.2"/><circle cx="5.5" cy="12.5" r="1.2"/><circle cx="10.5" cy="12.5" r="1.2"/></svg>',
+  up: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 10l4-4 4 4"/></svg>',
+  down: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>',
+  left: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 4l-4 4 4 4"/></svg>',
+  right: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>',
+  close: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>',
 };
+
+const PAGE_NAMES = { overview: "Übersicht", files: "Dateien", history: "Verlauf", spools: "Spulen", calib: "Kalibrierung", settings: "Admin" };
 
 class LayoutManager {
   constructor() {
-    this.layouts = {};       // {tab: {order:[], size:{id:{w,h}}, hidden:[]}}
-    this.editing = false;
+    this.data = { v: 2, tabs: {} };   // {tabs: {tab: {device: {cols: [[id]], hidden: [id]}}}}
     this.userKey = "_";
-    this.dragId = null;
     this.saveTimer = null;
+    this.device = this.currentDevice();
+    this.editDevice = this.device;
+    // Nur reagieren, wenn sich "hidden" wirklich ändert (gleicher Wert erzeugt auch einen Eintrag)
+    this.observer = new MutationObserver((recs) => {
+      if (recs.some((r) => (r.oldValue !== null) !== r.target.hasAttribute("hidden"))) this.schedulePlace();
+    });
+    window.addEventListener("resize", () => {
+      const d = this.currentDevice();
+      if (d !== this.device) { this.device = d; this.applyAll(); }
+    });
   }
 
+  currentDevice() {
+    const w = window.innerWidth;
+    return DEVICES.slice().reverse().find((d) => w >= d.min).id;
+  }
+  dev(id) { return DEVICES.find((d) => d.id === id); }
   tabs() { return [...document.querySelectorAll(".tab")]; }
   widgetsOf(tabEl) { return [...tabEl.querySelectorAll(":scope > .widget")]; }
   tabName(tabEl) { return tabEl.id.replace("tab-", ""); }
+  title(tabEl, id) { const w = tabEl.querySelector(`:scope > [data-widget="${id}"]`); return (w && w.dataset.title) || id; }
 
   // ---------------------------------------------------------------- Laden/Speichern
   async load(username) {
@@ -46,170 +87,237 @@ class LayoutManager {
     if (!data) {
       try { data = JSON.parse(localStorage.getItem("monolith.layout." + this.userKey) || "null"); } catch (e) { data = null; }
     }
-    this.layouts = data && typeof data === "object" ? data : {};
+    this.data = data && data.v === 2 && data.tabs ? data : { v: 2, tabs: {} };   // alte Anordnung (v1) verwerfen
     this.applyAll();
   }
 
   save() {
     clearTimeout(this.saveTimer);
     this.saveTimer = setTimeout(async () => {
-      try { localStorage.setItem("monolith.layout." + this.userKey, JSON.stringify(this.layouts)); } catch (e) { /* egal */ }
+      try { localStorage.setItem("monolith.layout." + this.userKey, JSON.stringify(this.data)); } catch (e) { /* egal */ }
       try {
-        await App.api.call("server.database.post_item", { namespace: "monolith_user", key: "layout_" + this.userKey, value: this.layouts });
+        await App.api.call("server.database.post_item", { namespace: "monolith_user", key: "layout_" + this.userKey, value: this.data });
       } catch (e) { /* Zuschauer dürfen nicht schreiben – lokal reicht */ }
     }, 400);
   }
 
-  layoutFor(tab) {
-    const l = this.layouts[tab] || (this.layouts[tab] = {});
-    l.order = l.order || [];
-    l.size = l.size || {};
-    l.hidden = l.hidden || [];
+  /** Anordnung einer Seite für ein Gerät; fehlende Widgets werden ergänzt. */
+  layoutFor(tabEl, device) {
+    const tab = this.tabName(tabEl);
+    const t = this.data.tabs[tab] || (this.data.tabs[tab] = {});
+    const ids = this.widgetsOf(tabEl).map((w) => w.dataset.widget);
+    let l = t[device];
+    if (!l || !Array.isArray(l.cols) || !l.cols.length) l = t[device] = this.defaultLayout(tab, device, ids);
+    l.hidden = (l.hidden || []).filter((id) => ids.includes(id));
+    const max = this.dev(device).max;
+    if (l.cols.length > max) l.cols = this.reshape(l.cols, max);
+    l.cols = l.cols.map((c) => c.filter((id) => ids.includes(id)));
+    const known = new Set(l.cols.flat());
+    for (const id of ids) {
+      if (known.has(id)) continue;
+      const shortest = l.cols.reduce((a, c, i) => (c.length < l.cols[a].length ? i : a), 0);
+      l.cols[shortest].push(id);
+    }
     return l;
   }
 
-  sizeOf(tab, id) {
-    const s = this.layoutFor(tab).size[id] || {};
-    const d = WIDGET_DEFAULTS[id] || { w: 3 };
-    return { w: s.w || d.w || 3, h: s.h || d.h || "auto" };
+  defaultLayout(tab, device, ids) {
+    const pd = PAGE_DEFAULTS[tab] || { cols: { mobile: 1, tablet: 2, desktop: 2, wide: 3 } };
+    const n = Math.min(this.dev(device).max, pd.cols[device] || 1);
+    const preset = pd.preset && pd.preset[n];
+    let cols;
+    if (n === 1) cols = [ids.slice()];
+    else if (preset) cols = preset.map((c) => c.filter((id) => ids.includes(id)));
+    else { cols = Array.from({ length: n }, () => []); ids.forEach((id, i) => cols[i % n].push(id)); }
+    return { cols, hidden: [] };
+  }
+
+  /** Spaltenzahl ändern: Reihenfolge bleibt, Widgets werden neu verteilt. */
+  reshape(cols, n) {
+    const flat = [];
+    const longest = Math.max(...cols.map((c) => c.length));
+    for (let r = 0; r < longest; r++) cols.forEach((c) => { if (c[r]) flat.push(c[r]); });
+    const out = Array.from({ length: n }, () => []);
+    if (n === 1) { out[0] = cols.flat(); return out; }
+    flat.forEach((id, i) => out[i % n].push(id));
+    return out;
   }
 
   // ---------------------------------------------------------------- Anwenden
   applyAll() { this.tabs().forEach((t) => this.apply(t)); }
 
   apply(tabEl) {
-    const tab = this.tabName(tabEl);
-    const l = this.layoutFor(tab);
-    const widgets = this.widgetsOf(tabEl);
-    const byId = Object.fromEntries(widgets.map((w) => [w.dataset.widget, w]));
-    // Reihenfolge: gespeicherte zuerst, neue Widgets hinten anhängen
-    const order = l.order.filter((id) => byId[id]).concat(widgets.map((w) => w.dataset.widget).filter((id) => !l.order.includes(id)));
-    order.forEach((id) => tabEl.appendChild(byId[id]));
-    for (const w of widgets) {
-      const id = w.dataset.widget, sz = this.sizeOf(tab, id);
-      w.dataset.w = sz.w;
-      w.dataset.h = sz.h;
-      w.classList.toggle("widget-hidden", l.hidden.includes(id));
-      if (this.editing) this.decorate(w, tab);
+    const l = this.layoutFor(tabEl, this.device);
+    for (const w of this.widgetsOf(tabEl)) {
+      w.classList.toggle("widget-hidden", l.hidden.includes(w.dataset.widget));
+      this.observer.observe(w, { attributes: true, attributeFilter: ["hidden"], attributeOldValue: true });
     }
-    this.renderTray(tabEl);
+    this.place(tabEl);
+  }
+
+  schedulePlace() {
+    if (this._placing) return;
+    this._placing = requestAnimationFrame(() => { this._placing = null; this.tabs().forEach((t) => this.place(t)); });
+  }
+
+  /** Widgets ins Raster setzen: Spalte = Spalte, Zeile = Position in der Spalte. */
+  place(tabEl) {
+    const l = this.layoutFor(tabEl, this.device);
+    const byId = Object.fromEntries(this.widgetsOf(tabEl).map((w) => [w.dataset.widget, w]));
+    const visible = (id) => byId[id] && !byId[id].hidden && !byId[id].classList.contains("widget-hidden");
+    const cols = l.cols.map((c) => c.filter(visible)).filter((c, i, all) => c.length || all.every((x) => !x.length));
+    const n = Math.max(1, cols.length);
+    const sig = JSON.stringify(cols);
+    if (tabEl._layoutSig === sig) return;
+    tabEl._layoutSig = sig;
+    tabEl.style.gridTemplateColumns = `repeat(${n}, minmax(0, 1fr))`;
+    const rows = Math.max(1, ...cols.map((c) => c.length));
+    cols.forEach((c, ci) => c.forEach((id, ri) => {
+      const w = byId[id];
+      w.style.gridColumn = String(ci + 1);
+      // Letzte Kachel der Spalte füllt bis unten, damit alle Spalten bündig enden
+      w.style.gridRow = ri === c.length - 1 ? `${ri + 1} / ${rows + 1}` : String(ri + 1);
+    }));
+    // DOM-Reihenfolge = Lesereihenfolge (Spalte für Spalte), wichtig für Tastatur und Screenreader.
+    // Nur umsortieren, wenn nötig (verschieben lädt z. B. den Kamerastrom neu).
+    const order = cols.flat().concat(Object.keys(byId).filter((id) => !cols.flat().includes(id)));
+    const now = this.widgetsOf(tabEl).map((w) => w.dataset.widget);
+    if (order.join() !== now.join()) order.forEach((id) => tabEl.appendChild(byId[id]));
     window.dispatchEvent(new Event("resize"));
   }
 
-  // ---------------------------------------------------------------- Bearbeiten
-  setEditing(on) {
-    this.editing = on;
-    document.body.classList.toggle("layout-editing", on);
-    document.querySelectorAll(".widget-tools").forEach((t) => t.remove());
-    this.applyAll();
-    const btn = document.querySelector("#layout-edit");
-    if (btn) { btn.textContent = on ? "Fertig" : "Anpassen"; btn.classList.toggle("btn-primary", on); btn.setAttribute("aria-pressed", on); }
-  }
-
-  decorate(w, tab) {
-    if (w.querySelector(":scope > .widget-tools")) {
-      this.syncTools(w, tab);
-      return;
+  // ---------------------------------------------------------------- Dialog „Oberfläche anpassen“
+  open() {
+    this.tabEl = document.querySelector(".tab:not([hidden])");
+    if (!this.tabEl) return;
+    this.editDevice = this.device;
+    let dlg = document.querySelector("#layout-dialog");
+    if (!dlg) {
+      dlg = document.createElement("dialog");
+      dlg.id = "layout-dialog";
+      dlg.className = "layout-dialog";
+      document.body.appendChild(dlg);
+      dlg.addEventListener("close", () => { this.applyAll(); });
     }
-    const id = w.dataset.widget;
-    const tools = document.createElement("div");
-    tools.className = "widget-tools";
-    tools.innerHTML = `
-      <span class="wt-drag" draggable="true" title="Ziehen zum Verschieben">${ICON.drag}</span>
-      <span class="wt-title">${escapeHtml(w.dataset.title || id)}</span>
-      <span class="wt-group" role="group" aria-label="Breite">${WIDGET_WIDTHS.map(([v, l]) => `<button type="button" data-w="${v}">${l}</button>`).join("")}</span>
-      <span class="wt-group" role="group" aria-label="Höhe">${WIDGET_HEIGHTS.map(([v, l]) => `<button type="button" data-h="${v}">${l}</button>`).join("")}</span>
-      <span class="wt-group">
-        <button type="button" data-move="-1" title="Nach vorne" aria-label="Nach vorne">${ICON.up}</button>
-        <button type="button" data-move="1" title="Nach hinten" aria-label="Nach hinten">${ICON.down}</button>
-        <button type="button" data-hide title="Ausblenden" aria-label="Ausblenden">${ICON.hide}</button>
-      </span>`;
-    w.prepend(tools);
-    tools.querySelectorAll("[data-w]").forEach((b) => (b.onclick = () => this.setSize(tab, id, { w: +b.dataset.w })));
-    tools.querySelectorAll("[data-h]").forEach((b) => (b.onclick = () => this.setSize(tab, id, { h: b.dataset.h })));
-    tools.querySelectorAll("[data-move]").forEach((b) => (b.onclick = () => this.move(w, +b.dataset.move)));
-    tools.querySelector("[data-hide]").onclick = () => this.setHidden(tab, id, true);
-    const handle = tools.querySelector(".wt-drag");
-    handle.addEventListener("dragstart", (e) => {
-      this.dragId = id;
-      w.classList.add("dragging");
-      e.dataTransfer.effectAllowed = "move";
-      try { e.dataTransfer.setData("text/plain", id); e.dataTransfer.setDragImage(w, 20, 20); } catch (err) { /* egal */ }
-    });
-    handle.addEventListener("dragend", () => { w.classList.remove("dragging"); this.dragId = null; this.storeOrder(w.parentElement); });
-    w.addEventListener("dragover", (e) => {
-      if (!this.dragId || this.dragId === id) return;
-      e.preventDefault();
-      const dragged = w.parentElement.querySelector(`[data-widget="${this.dragId}"]`);
-      const r = w.getBoundingClientRect();
-      const after = (e.clientY - r.top) / r.height > 0.5 || (e.clientX - r.left) / r.width > 0.66;
-      w.parentElement.insertBefore(dragged, after ? w.nextSibling : w);
-    });
-    this.syncTools(w, tab);
+    this.dlg = dlg;
+    this.renderDialog();
+    dlg.showModal();
   }
 
-  syncTools(w, tab) {
-    const sz = this.sizeOf(tab, w.dataset.widget);
-    w.querySelectorAll(".widget-tools [data-w]").forEach((b) => b.classList.toggle("on", +b.dataset.w === +sz.w));
-    w.querySelectorAll(".widget-tools [data-h]").forEach((b) => b.classList.toggle("on", b.dataset.h === sz.h));
+  renderDialog() {
+    const tab = this.tabName(this.tabEl), dev = this.editDevice;
+    const l = this.layoutFor(this.tabEl, dev);
+    const max = this.dev(dev).max;
+    const here = this.device;
+    this.dlg.innerHTML = `
+      <form method="dialog" class="ld-head">
+        <h2>Oberfläche anpassen <span class="muted">– ${escapeHtml(PAGE_NAMES[tab] || tab)}</span></h2>
+        <button class="ld-x" aria-label="Schließen">${LICON.close}</button>
+      </form>
+      <div class="ld-devices" role="group" aria-label="Gerätegröße">
+        ${DEVICES.map((d) => `<button type="button" data-dev="${d.id}" class="${d.id === dev ? "on" : ""}" aria-pressed="${d.id === dev}">
+          ${d.icon}<span>${d.label}</span>${d.id === here ? '<i class="ld-here">dieses Gerät</i>' : ""}</button>`).join("")}
+      </div>
+      <div class="ld-cols-pick">
+        <span class="label">Spalten</span>
+        <div class="seg" role="group" aria-label="Anzahl Spalten">
+          ${Array.from({ length: max }, (_, i) => i + 1).map((n) => `<button type="button" data-ncols="${n}" class="${n === l.cols.length ? "active" : ""}">${n}</button>`).join("")}
+        </div>
+        <span class="muted small">Ziehen am Griff verschiebt, das Häkchen blendet ein und aus.</span>
+      </div>
+      <div class="ld-board" style="grid-template-columns: repeat(${l.cols.length}, minmax(0, 1fr))">
+        ${l.cols.map((c, ci) => `<ol class="ld-col" data-col="${ci}" aria-label="Spalte ${ci + 1}">
+          ${c.filter((id) => this.allowed(id)).map((id, ri, cc) => {
+            const on = !l.hidden.includes(id);
+            return `<li class="ld-item ${on ? "" : "is-off"}" data-id="${id}" draggable="true">
+              <span class="ld-grip" aria-hidden="true">${LICON.drag}</span>
+              <label><input type="checkbox" ${on ? "checked" : ""} data-toggle="${id}"> <span>${escapeHtml(this.title(this.tabEl, id))}</span></label>
+              <span class="ld-move">
+                ${ri > 0 ? `<button type="button" data-mv="up" aria-label="${escapeHtml(this.title(this.tabEl, id))} nach oben">${LICON.up}</button>` : ""}
+                ${ri < cc.length - 1 ? `<button type="button" data-mv="down" aria-label="nach unten">${LICON.down}</button>` : ""}
+                ${ci > 0 ? `<button type="button" data-mv="left" aria-label="in die Spalte links">${LICON.left}</button>` : ""}
+                ${ci < l.cols.length - 1 ? `<button type="button" data-mv="right" aria-label="in die Spalte rechts">${LICON.right}</button>` : ""}
+              </span>
+            </li>`;
+          }).join("")}
+        </ol>`).join("")}
+      </div>
+      <div class="ld-foot">
+        <button type="button" class="btn btn-warn" data-ld-reset>Standard wiederherstellen</button>
+        <button type="button" class="btn btn-primary" data-ld-done>Fertig</button>
+      </div>`;
+    const d = this.dlg;
+    d.querySelectorAll("[data-dev]").forEach((b) => (b.onclick = () => { this.editDevice = b.dataset.dev; this.renderDialog(); }));
+    d.querySelectorAll("[data-ncols]").forEach((b) => (b.onclick = () => { l.cols = this.reshape(l.cols, +b.dataset.ncols); this.changed(); }));
+    d.querySelectorAll("[data-toggle]").forEach((cb) => (cb.onchange = () => {
+      l.hidden = l.hidden.filter((x) => x !== cb.dataset.toggle);
+      if (!cb.checked) l.hidden.push(cb.dataset.toggle);
+      this.changed();
+    }));
+    d.querySelectorAll("[data-mv]").forEach((b) => (b.onclick = () => {
+      const id = b.closest("[data-id]").dataset.id;
+      this.moveItem(l, id, b.dataset.mv);
+      this.changed();
+      const again = this.dlg.querySelector(`[data-id="${id}"] [data-mv="${b.dataset.mv}"]`) || this.dlg.querySelector(`[data-id="${id}"] input`);
+      if (again) again.focus();
+    }));
+    d.querySelector("[data-ld-reset]").onclick = () => {
+      delete (this.data.tabs[tab] || {})[dev];
+      this.changed();
+    };
+    d.querySelector("[data-ld-done]").onclick = () => d.close();
+    this.bindDrag(l);
   }
 
-  setSize(tab, id, patch) {
-    const l = this.layoutFor(tab);
-    l.size[id] = Object.assign({}, this.sizeOf(tab, id), patch);
-    this.apply(document.getElementById("tab-" + tab));
-    this.save();
+  /** Widgets, die die Rolle gar nicht sehen darf, nicht im Dialog zeigen */
+  allowed(id) {
+    const w = this.tabEl.querySelector(`:scope > [data-widget="${id}"]`);
+    return !w || !w.dataset.need || App.can(w.dataset.need);
   }
 
-  setHidden(tab, id, hidden) {
-    const l = this.layoutFor(tab);
-    l.hidden = l.hidden.filter((x) => x !== id);
-    if (hidden) l.hidden.push(id);
-    this.apply(document.getElementById("tab-" + tab));
-    this.save();
-  }
-
-  move(w, dir) {
-    const parent = w.parentElement;
-    const list = this.widgetsOf(parent).filter((x) => !x.classList.contains("widget-hidden") && !x.hidden);
-    const i = list.indexOf(w), j = i + dir;
-    if (j < 0 || j >= list.length) return;
-    parent.insertBefore(w, dir < 0 ? list[j] : list[j].nextSibling);
-    this.storeOrder(parent);
-  }
-
-  storeOrder(tabEl) {
-    if (!tabEl) return;
-    this.layoutFor(this.tabName(tabEl)).order = this.widgetsOf(tabEl).map((w) => w.dataset.widget);
-    this.save();
-  }
-
-  reset() {
-    const tabEl = document.querySelector(".tab:not([hidden])");
-    if (!tabEl || !confirm("Anordnung dieser Seite auf Standard zurücksetzen?")) return;
-    delete this.layouts[this.tabName(tabEl)];
-    location.reload();
-  }
-
-  renderTray(tabEl) {
-    let tray = tabEl.querySelector(":scope > .widget-tray");
-    const tab = this.tabName(tabEl);
-    const hidden = this.layoutFor(tab).hidden.filter((id) => tabEl.querySelector(`[data-widget="${id}"]`));
-    if (!this.editing) { if (tray) tray.remove(); return; }
-    if (!tray) {
-      tray = document.createElement("div");
-      tray.className = "widget-tray";
-      tabEl.prepend(tray);
+  moveItem(l, id, dir) {
+    const ci = l.cols.findIndex((c) => c.includes(id));
+    const c = l.cols[ci], ri = c.indexOf(id);
+    if (dir === "up" && ri > 0) [c[ri - 1], c[ri]] = [c[ri], c[ri - 1]];
+    if (dir === "down" && ri < c.length - 1) [c[ri + 1], c[ri]] = [c[ri], c[ri + 1]];
+    if (dir === "left" || dir === "right") {
+      const tj = ci + (dir === "left" ? -1 : 1);
+      if (!l.cols[tj]) return;
+      c.splice(ri, 1);
+      l.cols[tj].splice(Math.min(ri, l.cols[tj].length), 0, id);
     }
-    const names = hidden.map((id) => {
-      const w = tabEl.querySelector(`[data-widget="${id}"]`);
-      return `<button type="button" class="btn btn-small" data-show="${id}">+ ${escapeHtml(w.dataset.title || id)}</button>`;
-    }).join("");
-    tray.innerHTML = `<span class="muted small">Ziehen am Griff verschiebt, die Knöpfe ändern Breite und Höhe.</span>
-      ${hidden.length ? `<span class="tray-hidden"><span class="small">Ausgeblendet:</span> ${names}</span>` : ""}
-      <button type="button" class="btn btn-small" data-reset>Standard wiederherstellen</button>`;
-    tray.querySelectorAll("[data-show]").forEach((b) => (b.onclick = () => this.setHidden(tab, b.dataset.show, false)));
-    tray.querySelector("[data-reset]").onclick = () => this.reset();
+  }
+
+  bindDrag(l) {
+    let dragId = null;
+    this.dlg.querySelectorAll(".ld-item").forEach((li) => {
+      li.addEventListener("dragstart", (e) => {
+        dragId = li.dataset.id; li.classList.add("dragging");
+        e.dataTransfer.effectAllowed = "move";
+        try { e.dataTransfer.setData("text/plain", dragId); } catch (err) { /* egal */ }
+      });
+      li.addEventListener("dragend", () => { li.classList.remove("dragging"); dragId = null; });
+    });
+    this.dlg.querySelectorAll(".ld-col").forEach((col) => {
+      col.addEventListener("dragover", (e) => {
+        if (!dragId) return;
+        e.preventDefault();
+        const dragged = this.dlg.querySelector(`.ld-item[data-id="${dragId}"]`);
+        const after = [...col.querySelectorAll(".ld-item:not(.dragging)")].find((x) => e.clientY < x.getBoundingClientRect().top + x.offsetHeight / 2);
+        col.insertBefore(dragged, after || null);
+      });
+      col.addEventListener("drop", (e) => {
+        e.preventDefault();
+        l.cols = [...this.dlg.querySelectorAll(".ld-col")].map((c) => [...c.querySelectorAll(".ld-item")].map((x) => x.dataset.id));
+        this.changed();
+      });
+    });
+  }
+
+  changed() {
+    this.save();
+    if (this.editDevice === this.device) this.apply(this.tabEl);
+    this.renderDialog();
   }
 }
 
