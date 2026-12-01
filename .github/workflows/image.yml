@@ -70,6 +70,8 @@ jobs:
           test -s mnt/boot/firmware/monolith-firmware/ender3-v2-neo-klipper.bin
           test "$(cat mnt/etc/hostname)" = monolith
           cat mnt/etc/monolithos-release
+          # Pakete aktuell? (Zahl offener Updates zum Zeitpunkt des Baus)
+          sudo chroot mnt /usr/bin/apt list --upgradable 2>/dev/null | tail -n +2 | wc -l || true
           set +x
           sudo umount mnt/boot/firmware mnt
           sudo losetup -d "$LOOP"

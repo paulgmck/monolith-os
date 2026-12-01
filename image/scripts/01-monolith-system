@@ -10,6 +10,13 @@ USERNAME=monolith
 PASSWORD=monolith
 HOST=monolith
 
+# --- Alle Pakete aktualisieren, damit ein frisch geflashter Pi nicht erst
+#     Hunderte Updates laden muss (Basis-Image ist älter)
+export DEBIAN_FRONTEND=noninteractive
+apt-get update
+apt-get -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold full-upgrade
+apt-get -y autoremove --purge
+
 # --- Benutzer "monolith" (Raspberry Pi OS hat keinen fertigen Benutzer mehr)
 if id pi >/dev/null 2>&1 && ! id "$USERNAME" >/dev/null 2>&1; then
   usermod -l "$USERNAME" -d "/home/$USERNAME" -m pi
