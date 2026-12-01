@@ -294,6 +294,45 @@
         </div>
       </section>
 
+      <section class="card widget" data-widget="mesh-plan" data-title="Netz vor dem Druck">
+        <div class="card-head">
+          <h2>Netz vor dem Druck <span class="muted small">– nur dort messen, wo gedruckt wird</span></h2>
+          <span id="plan-mode-pill" class="pill">–</span>
+        </div>
+        <div class="plan-layout">
+          <div class="stack">
+            <span class="label">Vor jedem Druck</span>
+            <div class="plan-modes" role="radiogroup" aria-label="Bettvermessung vor dem Druck">
+              <label><input type="radio" name="mesh-mode" value="adaptive"> <b>Adaptiv</b> <span class="muted small">– nur der Bereich der Objekte, schneller (empfohlen)</span></label>
+              <label><input type="radio" name="mesh-mode" value="full"> <b>Ganzes Bett</b> <span class="muted small">– misst immer alle Punkte</span></label>
+              <label><input type="radio" name="mesh-mode" value="saved"> <b>Gespeichertes Netz</b> <span class="muted small">– keine Messung, Profil „default“ laden</span></label>
+              <label><input type="radio" name="mesh-mode" value="off"> <b>Aus</b> <span class="muted small">– ohne Ausgleich drucken</span></label>
+            </div>
+            <div class="row tight">
+              <label class="label" for="mesh-margin">Rand um die Objekte</label>
+              <input id="mesh-margin" type="number" min="0" max="50" step="1" style="width:90px"> <span class="muted small">mm</span>
+            </div>
+            <div class="row"><button class="btn btn-primary" id="mesh-mode-save" data-need="bediener">Speichern</button></div>
+            <p class="muted small">Adaptiv braucht Objektdaten im G-Code. OrcaSlicer: Druckereinstellungen → „Objekte ausschließen“ aktivieren.
+              PrusaSlicer: Druckeinstellungen → Ausgabe → „Objekte beschriften: Firmware-spezifisch“. Fehlen sie, misst der Drucker automatisch das ganze Bett.</p>
+          </div>
+          <div class="stack">
+            <div class="row tight">
+              <label class="label" for="plan-source">Vorschau für</label>
+              <select id="plan-source" aria-label="Datei für die Vorschau"></select>
+            </div>
+            <div id="plan-map" class="plan-map"></div>
+            <div class="legend">
+              <span><span class="swatch plan-sw-object"></span>Objekte</span>
+              <span><span class="swatch plan-sw-region"></span>Messbereich</span>
+              <span><span class="swatch plan-sw-full"></span>Ganzes Netz</span>
+              <span><span class="swatch plan-sw-point"></span>Messpunkt</span>
+            </div>
+            <p id="plan-summary" class="small">–</p>
+          </div>
+        </div>
+      </section>
+
       <section data-widget="shaper" data-title="Input Shaper" class="card widget" id="shaper-card">
         <div class="card-head">
           <h2>Input Shaper <span class="muted small">– gegen Schwingungen und Geisterbilder</span></h2>
@@ -584,6 +623,7 @@
   <script src="pa_pattern.js"></script>
   <script src="calib.js"></script>
   <script src="meshmap.js"></script>
+  <script src="meshplan.js"></script>
   <script src="admin.js"></script>
   <script src="layout.js"></script>
   <script src="wizard.js"></script>

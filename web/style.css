@@ -476,3 +476,23 @@ dialog h2 { font-size: 1.1rem; }
   .mesh-tiles { grid-template-columns: 1fr; }
 }
 .file-dir { align-self: start; }
+
+/* ---------------------------------------------------------------- Adaptives Netz */
+.plan-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 20px; align-items: start; }
+@container (max-width: 640px) { .plan-layout { grid-template-columns: 1fr; } }
+.plan-modes { display: flex; flex-direction: column; gap: 6px; }
+.plan-modes label { display: flex; gap: 8px; align-items: baseline; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); cursor: pointer; }
+.plan-modes label:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.plan-map { width: 100%; max-width: 420px; }
+.plan-svg { max-width: 100%; display: block; margin: 0 auto; }
+.plan-svg .plan-bed { fill: var(--surface-2); stroke: var(--line-strong); }
+.plan-svg .plan-full { fill: none; stroke: var(--muted); stroke-dasharray: 4 4; }
+.plan-svg .plan-region { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.5; }
+.plan-svg .plan-object { fill: color-mix(in srgb, var(--s2) 55%, transparent); stroke: var(--s2); stroke-width: 1.5; }
+.plan-svg .plan-point { fill: var(--accent); stroke: var(--surface); stroke-width: 1.5; }
+.plan-svg .axis { fill: var(--muted); font-size: 10px; }
+.legend .swatch { margin-right: 5px; }
+.swatch.plan-sw-object { background: var(--s2); }
+.swatch.plan-sw-region { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.swatch.plan-sw-full { background: transparent; box-shadow: inset 0 0 0 1px var(--muted); }
+.swatch.plan-sw-point { background: var(--accent); border-radius: 50%; }

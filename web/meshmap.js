@@ -131,3 +131,75 @@ window.BedMeshMap = BedMeshMap;
 window.meshAnalysis = meshAnalysis;
 window.turnsText = turnsText;
 window.fmtMm = fmtMm;
+
+/* =====================================================================
+   Adaptives Netz: Druckbereich, Messbereich und Messpunkte vorab zeigen.
+   Rechnet wie Klipper (bed_mesh.set_adaptive_mesh), damit die Vorschau
+   genau die Punkte zeigt, die der Drucker messen wird.
+   ===================================================================== */
+function adaptivePlan({ meshMin, meshMax, count, objects, margin }) {
+  const full = { min: meshMin, max: meshMax, count: count.slice() };
+  if (!objects || !objects.length) return { full, region: null, counts: count.slice(), adaptive: false };
+  const xs = [], ys = [];
+  for (const o of objects) for (const [x, y] of o.polygon || []) { xs.push(x); ys.push(y); }
+  if (!xs.length) return { full, region: null, counts: count.slice(), adaptive: false };
+  let min = [Math.min(...xs) - margin, Math.min(...ys) - margin];
+  let max = [Math.max(...xs) + margin, Math.max(...ys) + margin];
+  min = [Math.max(min[0], meshMin[0]), Math.max(min[1], meshMin[1])];
+  max = [Math.min(max[0], meshMax[0]), Math.min(max[1], meshMax[1])];
+  const ratio = [(max[0] - min[0]) / (meshMax[0] - meshMin[0]), (max[1] - min[1]) / (meshMax[1] - meshMin[1])];
+  let cx = Math.ceil(count[0] * ratio[0]), cy = Math.ceil(count[1] * ratio[1]);
+  let minProbes = 3;
+  if (Math.max(cx, cy) > 6 && Math.min(cx, cy) < 4) minProbes = 4;
+  cx = Math.max(minProbes, cx); cy = Math.max(minProbes, cy);
+  return { full, region: { min, max }, counts: [cx, cy], adaptive: true };
+}
+
+function gridPoints(min, max, counts) {
+  const pts = [];
+  for (let j = 0; j < counts[1]; j++) for (let i = 0; i < counts[0]; i++) {
+    pts.push([min[0] + (counts[0] > 1 ? (i * (max[0] - min[0])) / (counts[0] - 1) : 0),
+              min[1] + (counts[1] > 1 ? (j * (max[1] - min[1])) / (counts[1] - 1) : 0)]);
+  }
+  return pts;
+}
+
+/** EXCLUDE_OBJECT_DEFINE-Zeilen aus dem G-Code lesen. */
+function parseObjects(text) {
+  const out = [];
+  for (const line of text.split("\n")) {
+    if (!line.startsWith("EXCLUDE_OBJECT_DEFINE")) continue;
+    const name = (/NAME=("[^"]*"|\S+)/.exec(line) || [])[1] || "Objekt";
+    const poly = /POLYGON=(\[\[.*?\]\])/.exec(line);
+    let polygon = [];
+    try { polygon = poly ? JSON.parse(poly[1]) : []; } catch (e) { polygon = []; }
+    out.push({ name: name.replace(/"/g, ""), polygon });
+  }
+  return out;
+}
+
+function renderBedPlan(el, { bed, plan, objects }) {
+  const avail = el.clientWidth || 360;
+  const pad = 8, scale = Math.min((avail - 2 * pad) / bed[0], 320 / bed[1]);
+  const W = bed[0] * scale + 2 * pad;
+  const H = bed[1] * scale + 2 * pad + 12;
+  const X = (x) => pad + x * scale, Y = (y) => pad + (bed[1] - y) * scale;   // vorne unten
+  const rect = (a, b, cls) => `<rect class="${cls}" x="${X(a[0])}" y="${Y(b[1])}" width="${(b[0] - a[0]) * scale}" height="${(b[1] - a[1]) * scale}" rx="3"/>`;
+  const parts = [`<rect class="plan-bed" x="${pad}" y="${pad}" width="${bed[0] * scale}" height="${bed[1] * scale}" rx="6"/>`];
+  parts.push(rect(plan.full.min, plan.full.max, "plan-full"));
+  if (plan.region) parts.push(rect(plan.region.min, plan.region.max, "plan-region"));
+  for (const o of objects || []) {
+    if (!o.polygon || !o.polygon.length) continue;
+    parts.push(`<polygon class="plan-object" points="${o.polygon.map(([x, y]) => `${X(x)},${Y(y)}`).join(" ")}"><title>${escapeHtml(o.name)}</title></polygon>`);
+  }
+  const area = plan.region || plan.full;
+  for (const [x, y] of gridPoints(area.min, area.max, plan.counts)) parts.push(`<circle class="plan-point" cx="${X(x)}" cy="${Y(y)}" r="3.2"/>`);
+  parts.push(`<text class="axis" x="${X(bed[0] / 2)}" y="${H - 2}" text-anchor="middle">vorne</text>`);
+  el.innerHTML = `<svg class="plan-svg" viewBox="0 0 ${W} ${H}" style="width:${W}px;height:${H}px" role="img"
+    aria-label="Druckbett mit ${(objects || []).length} Objekten und ${plan.counts[0] * plan.counts[1]} Messpunkten">${parts.join("")}</svg>`;
+}
+
+window.adaptivePlan = adaptivePlan;
+window.parseObjects = parseObjects;
+window.renderBedPlan = renderBedPlan;
+if (typeof module !== "undefined" && module.exports) module.exports = { adaptivePlan, parseObjects, gridPoints };

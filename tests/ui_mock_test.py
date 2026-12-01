@@ -46,7 +46,16 @@ STATUS = {
                                    [-0.18, -0.135, -0.115, -0.035, 0.005]]},
     "manual_probe": {"is_active": False, "z_position": None},
     "webhooks": {"state": "ready"},
+    "exclude_object": {"current_object": "teil_a", "objects": [
+        {"name": "teil_a", "center": [80, 90], "polygon": [[60, 70], [100, 70], [100, 110], [60, 110]]}]},
 }
+GCODE_OBJECTS = {
+    "halterung_v3.gcode": "; OrcaSlicer\nEXCLUDE_OBJECT_DEFINE NAME=halterung_id_0 CENTER=95,100 POLYGON=[[70,80],[120,80],[120,120],[70,120]]\n"
+                          "EXCLUDE_OBJECT_DEFINE NAME=halterung_id_1 CENTER=140,100 POLYGON=[[130,85],[150,85],[150,115],[130,115]]\nG28\n",
+    "benchy.gcode": "EXCLUDE_OBJECT_DEFINE NAME=benchy CENTER=110,110 POLYGON=[[80,95],[140,95],[140,125],[80,125]]\n",
+    "kalibrierwuerfel.gcode": "; ohne Objektdaten\nG28\nG1 X10\n",
+}
+RANGE_HEADERS = []
 FILES = [{"path": "halterung_v3.gcode", "modified": NOW - 3600, "size": 1},
          {"path": "benchy.gcode", "modified": NOW - 86400, "size": 1},
          {"path": "kalibrierwuerfel.gcode", "modified": NOW - 3 * 86400, "size": 1}]
@@ -215,6 +224,8 @@ def make_handler(role="admin", setup_done=True, login_required=False, sent=None)
             if m == "printer.objects.query":
                 return reply(msg, {"eventtime": 1, "status": {"configfile": {
                     "settings": {"input_shaper": {"shaper_type_x": "mzv", "shaper_freq_x": 47.2},
+                                 "bed_mesh": {"mesh_min": [30, 30], "mesh_max": [189, 189], "probe_count": [5, 5]},
+                                 "stepper_x": {"position_max": 235}, "stepper_y": {"position_max": 235},
                                  "resonance_tester": {"min_freq": 5, "max_freq": 135},
                                  "bed_screws": {"screw1": [30, 25], "screw1_name": "1", "screw2": [200, 25], "screw2_name": "2",
                                                 "screw3": [200, 195], "screw3_name": "3", "screw4": [30, 195], "screw4_name": "4"}},
@@ -237,6 +248,13 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             name = "thumb_b.svg" if "benchy" in self.path else "thumb_a.svg"
             body = open(os.path.join(os.path.dirname(__file__), name), "rb").read()
             self.send_response(200); self.send_header("Content-Type", "image/svg+xml")
+            self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+            return
+        name = self.path.rsplit("/", 1)[-1]
+        if self.path.startswith("/server/files/gcodes/") and name in GCODE_OBJECTS:
+            RANGE_HEADERS.append(self.headers.get("Range"))
+            body = GCODE_OBJECTS[name].encode()
+            self.send_response(206); self.send_header("Content-Type", "text/plain")
             self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
             return
         if self.path.startswith("/server/files/config/"):
@@ -514,6 +532,27 @@ def main():
         assert "0,240" in page.text_content("#mesh-range"), page.text_content("#mesh-range")
         page.hover("#mesh-map .mesh-cell >> nth=0")
         page.screenshot(path=os.path.join(OUT, "12_bettnetz.png"), clip={"x": 0, "y": 0, "width": 1280, "height": 700})
+
+        # 6b) Adaptives Netz: Vorschau aus der neuesten Datei (2 Objekte), Modus speichern
+        page.wait_for_function("document.querySelector('#plan-summary').textContent.includes('2 Objekte')")
+        assert page.locator("#plan-map .plan-object").count() == 2
+        assert page.locator("#plan-map .plan-point").count() == 9, page.locator("#plan-map .plan-point").count()   # 3x3 statt 5x5
+        assert "9 statt 25" in page.text_content("#plan-summary"), page.text_content("#plan-summary")
+        assert RANGE_HEADERS and RANGE_HEADERS[-1] == "bytes=0-524287", RANGE_HEADERS
+        assert page.is_checked("input[name=mesh-mode][value=adaptive]")
+        page.locator("[data-widget=mesh-plan]").screenshot(path=os.path.join(OUT, "12b_adaptives_netz.png"))
+        page.select_option("#plan-source", "kalibrierwuerfel.gcode")
+        page.wait_for_function("document.querySelector('#plan-summary').textContent.includes('keine Objektdaten')")
+        assert page.locator("#plan-map .plan-point").count() == 25
+        page.select_option("#plan-source", "")   # laufender Druck -> exclude_object-Status
+        page.wait_for_function("document.querySelector('#plan-summary').textContent.includes('1 Objekt:')")
+        page.check("input[name=mesh-mode][value=full]")
+        page.fill("#mesh-margin", "8")
+        assert page.locator("#plan-map .plan-point").count() == 25
+        page.click("#mesh-mode-save")
+        page.wait_for_timeout(300)
+        assert any(m["method"] == "printer.gcode.script" and m["params"]["script"] == "MONOLITH_SET_MESH MODE=full MARGIN=8" for m in sent)
+        assert not errors, errors
 
         # 7) Verwaltung: Konfiguration, Sicherungen, Updates, Diagnose
         page.click("[data-tab=settings]")

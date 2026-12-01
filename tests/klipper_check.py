@@ -98,7 +98,27 @@ def main():
     macros = ("MONOLITH_INFO\nMONOLITH_SELFTEST\nMONOLITH_SET_PA MATERIAL=PLA VALUE=0.05\n"
               "MONOLITH_SET_ACCEL ACCEL=4000\nCANCEL_PRINT\nPRINT_END\nG28\nG1 Z248 F600\nPRINT_END\n"
               "MONOLITH_SET_INFO MODEL=\"Test 1\" SERIAL=\"SN-1\"\n")
+    # Prüf-Makro: bricht ab, wenn das aktive Netz nicht dem erwarteten entspricht
+    assert_macro = """
+[gcode_macro _ERWARTE_NETZ]
+gcode:
+    {% set want = params.ART %}
+    {% set name = printer.bed_mesh.profile_name %}
+    {% set ok = (want == "keins" and name == "") or (want == "default" and name == "default")
+                or (want == "adaptiv" and name.startswith("adaptive")) %}
+    {% if not ok %}{action_raise_error("Netz falsch: erwartet " ~ want ~ ", aktiv '" ~ name ~ "'")}{% endif %}
+"""
+    neo_t = neo + assert_macro
+    mesh_modes = ("PRINT_START BED=60 EXTRUDER=200 MATERIAL=PLA\n_ERWARTE_NETZ ART=default\nPRINT_END\n"   # adaptiv ohne Objekte -> ganzes Bett
+                  "MONOLITH_SET_MESH MODE=off\nPRINT_START\n_ERWARTE_NETZ ART=keins\nPRINT_END\n"
+                  "MONOLITH_SET_MESH MODE=saved\nPRINT_START\n_ERWARTE_NETZ ART=default\nPRINT_END\n"   # kein Profil -> ganzes Bett
+                  "BED_MESH_CLEAR\nBED_MESH_PROFILE SAVE=default\nPRINT_START\n_ERWARTE_NETZ ART=default\nPRINT_END\n"
+                  "MONOLITH_SET_MESH MODE=full MARGIN=8\nPRINT_START MATERIAL=PLA;PETG\n_ERWARTE_NETZ ART=default\nPRINT_END\n"
+                  "MONOLITH_SET_MESH MODE=adaptive MARGIN=6\nPRINT_START MESH=off\n_ERWARTE_NETZ ART=keins\nPRINT_END\n")
+    pa_check = pa.replace("M83 ; relative Extrusion", "_ERWARTE_NETZ ART=adaptiv\nM83 ; relative Extrusion", 1)
     cases = [
+        ("neo_netz_modi", neo_t, mesh_modes),
+        ("neo_netz_adaptiv", neo_t, pa_check),
         ("neo_basis", neo, macros),
         ("neo_pa_muster", neo, pa),
         ("neo_usb_sensor", neo.replace("#[include input_shaper/shaper_usb.cfg]", "[include input_shaper/shaper_usb.cfg]"), "G28\n"),

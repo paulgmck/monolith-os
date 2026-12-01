@@ -143,6 +143,7 @@ const SUBSCRIBE = {
   save_variables: ["variables"],
   bed_mesh: ["profile_name", "mesh_min", "mesh_max", "probed_matrix", "profiles"],
   webhooks: ["state", "state_message"],
+  exclude_object: ["objects", "current_object"],
 };
 const ROLE_LABEL = { admin: "Admin", bediener: "Bediener", zuschauer: "Zuschauer" };
 const ROLE_RANK = { zuschauer: 0, bediener: 1, admin: 2 };
@@ -180,6 +181,7 @@ window.App = App;
 let chart = null;
 let wizard = null;
 let calib = null;
+let meshPlan = null;
 let admin = null;
 let layout = null;
 let jogStep = 10;
@@ -273,7 +275,7 @@ async function logout() {
 // =================================================================== Verbindungsablauf
 async function onOpen() {
   setConn("Verbinde …", "pill-warn");
-  const ident = { client_name: "MonolithONE App", version: "0.5.0", type: "web", url: "https://monolith.example" };
+  const ident = { client_name: "MonolithONE App", version: "0.6.0", type: "web", url: "https://monolith.example" };
   if (App.token) ident.access_token = App.token;
   try {
     await App.api.call("server.connection.identify", ident);
@@ -376,6 +378,7 @@ async function initKlippy() {
     render();
     loadFiles();
     loadTempHistory();
+    if (!$("#tab-calib").hidden) meshPlan.refresh();
   } catch (e) {
     if (!isAuthError(e)) setTimeout(initKlippy, 2000);
   }
@@ -473,6 +476,7 @@ function render() {
   $$("#files [data-print], .jobs [data-print]").forEach((b) => (b.disabled = busy));
 
   if (calib) calib.renderStatus();
+  if (meshPlan) meshPlan.renderStatus();
   if (admin) admin.renderMesh();
   if (ps.state && lastPrintState && ps.state !== lastPrintState) onPrintStateChange(lastPrintState, ps.state, ps.filename);
   if (ps.state) lastPrintState = ps.state;
@@ -958,7 +962,7 @@ function showTab(name) {
   $$(".tab").forEach((t) => (t.hidden = t.id !== "tab-" + name));
   if (name === "history") loadHistory();
   if (name === "spools") loadSpools();
-  if (name === "calib") calib.refresh().then(() => { admin._meshKey = null; admin.renderMesh(); });
+  if (name === "calib") { calib.refresh().then(() => { admin._meshKey = null; admin.renderMesh(); }); meshPlan.refresh(); }
   if (name === "settings" && App.can("admin")) { loadUsers(); loadNotifications(); admin.loadFiles(); admin.refreshUpdates(false); }
   updateCameraStream();
   if (chart) chart.render();
@@ -1156,6 +1160,7 @@ chart = new TempChart($("#temp-chart"), [
 ]);
 wizard = new SetupWizard();
 calib = new Calibration();
+meshPlan = new MeshPlan();
 admin = new AdminTools();
 layout = new LayoutManager();
 layout.applyAll();

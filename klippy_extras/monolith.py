@@ -20,7 +20,7 @@ import os
 import re
 import shutil
 
-SOFTWARE_VERSION = "0.5.0"
+SOFTWARE_VERSION = "0.6.0"
 INFO_VALUE_RE = re.compile(r"^[A-Za-z0-9 ._\-/()+äöüÄÖÜß]{0,48}$")
 
 # Plausible Raumtemperatur-Grenzen für kalte Heizer (°C).
