@@ -640,3 +640,20 @@ dialog h2 { font-size: 1.1rem; }
 .ext-pa { padding-top: 12px; border-top: 1px solid var(--line); margin-top: 6px; }
 .ext-pa input { width: 100px; }
 .ext-save { margin-top: 8px; justify-content: space-between; flex-wrap: wrap; }
+
+/* ---------------------------------------------------------------- Startablauf */
+.ss-steps { margin: 0 0 14px; padding: 0 0 0 22px; display: grid; gap: 4px; }
+.ss-steps li b { font-weight: 600; margin-right: 8px; }
+.ss-steps li.is-off { color: var(--muted); }
+.ss-steps li.is-off b { font-weight: 500; text-decoration: line-through; }
+.ss-form { display: grid; gap: 14px; }
+.ss-form fieldset { border: 0; border-top: 1px solid var(--line); margin: 0; padding: 12px 0 0; display: grid; gap: 8px; }
+.ss-form legend { font-weight: 600; padding: 0; }
+.ss-form input[type=number] { width: 84px; }
+.ss-wipe-fields { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.ss-wipe-fields label { display: grid; gap: 3px; font-size: .8rem; color: var(--muted); }
+.ss-wipe-fields input[type=number] { width: 100%; }
+@container (max-width: 480px) { .ss-wipe-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.ss-purge { display: grid; gap: 4px; }
+.ss-inline { display: inline-flex; align-items: center; gap: 6px; font-size: .9rem; margin-right: 12px; }
+.ss-form textarea { width: 100%; font-size: .85rem; }

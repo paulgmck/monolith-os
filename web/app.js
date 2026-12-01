@@ -145,7 +145,7 @@ const SUBSCRIBE = {
   webhooks: ["state", "state_message"],
   exclude_object: ["objects", "current_object", "excluded_objects"],
   gcode_move: ["homing_origin", "gcode_position", "speed_factor", "extrude_factor"], pause_resume: ["is_paused"],
-  "gcode_macro _MONOLITH_MATERIALS": ["defaults"], "gcode_macro _MONOLITH_STATE": null,
+  "gcode_macro _MONOLITH_MATERIALS": ["defaults"], "gcode_macro _MONOLITH_START_DEFAULTS": ["cfg"], "gcode_macro _MONOLITH_STATE": null,
   "filament_switch_sensor filament": ["filament_detected", "enabled"],
 };
 const ROLE_LABEL = { admin: "Admin", bediener: "Bediener", zuschauer: "Zuschauer" };
@@ -1012,7 +1012,7 @@ function showTab(name) {
   if (main === "spools") loadSpools();
   if (main === "calib") { calib.refresh().then(() => { admin._meshKey = null; admin.renderMesh(); }); meshPlan.refresh(); }
   if (main === "settings" && App.can("admin")) {
-    if (sub === "printer") admin.loadFiles();
+    if (sub === "printer") { admin.loadFiles(); printCtl.loadStart(); }
     if (sub === "access") { loadUsers(); loadNotifications(); admin.loadSlicer(); }
     if (sub === "updates") { admin.refreshUpdates(false); admin.loadBackups(); }
     if (sub === "system") admin.loadServices();

@@ -57,6 +57,8 @@ STATUS = {
         "petg": {"extruder": 240, "bed": 80, "fan": 50, "retract": 1.0, "retract_speed": 30},
         "abs": {"extruder": 250, "bed": 100, "fan": 20, "retract": 0.8, "retract_speed": 35},
         "tpu": {"extruder": 225, "bed": 50, "fan": 80, "retract": 0.6, "retract_speed": 20}}},
+    "gcode_macro _MONOLITH_START_DEFAULTS": {"cfg": {"soak": 0, "wipe": 0, "wipe_x0": 30, "wipe_x1": 60, "wipe_y": 230, "wipe_z": 1.0,
+                                                      "wipe_count": 3, "purge": "left", "purge_len": 180, "purge_e": 15}},
     "gcode_macro _MONOLITH_STATE": {"material": "pla", "fan_max": 1.0, "pause_reason": "", "resume_temp": 0},
     "filament_switch_sensor filament": {"filament_detected": True, "enabled": True},
 }
@@ -447,6 +449,32 @@ def main():
         assert nm and nm[-1]["params"]["url"] == "ntfy://monolith-werkstatt-7f3k", nm
         page.screenshot(path=os.path.join(OUT, "4b_admin_zugang.png"), full_page=True)
         page.click("#settings-subtabs [data-sub=printer]")
+        # Startablauf
+        page.wait_for_function("document.querySelector('#ss-purge-len').value === '180'")
+        assert page.is_checked("input[name=ss-purge][value=left]")
+        assert page.locator("#ss-steps li").count() == 8
+        page.check("input[name=ss-purge][value=adaptive]")
+        page.fill("#ss-soak", "2")
+        page.check("#ss-wipe")
+        assert page.is_visible("#ss-wipe-fields")
+        page.fill("#ss-user-start", "M117 Los geht's\nG4 P500")
+        assert "2 Zeile" in page.text_content("#ss-steps")
+        n_up = len(UPLOADS)
+        for ws in h.sockets:   # eigene Befehle nur ohne laufenden Druck
+            ws.send(json.dumps({"jsonrpc": "2.0", "method": "notify_status_update", "params": [{"print_stats": {"state": "standby"}}, 1]}))
+        page.wait_for_timeout(200)
+        page.click("#ss-form button[type=submit]")
+        for _ in range(30):
+            if len(UPLOADS) > n_up: break
+            page.wait_for_timeout(100)
+        page.wait_for_timeout(200)
+        scripts = [m["params"]["script"] for m in sent if m["method"] == "printer.gcode.script"]
+        assert any(x.startswith("MONOLITH_SET_START SOAK=2 WIPE=1 PURGE=adaptive PURGE_LEN=180 PURGE_E=15 WIPE_X0=30") for x in scripts), (scripts[-3:], page.text_content("#ss-msg"), errors, page.evaluate("[document.querySelector('#ss-form').checkValidity(), [...document.querySelectorAll('#ss-form input')].filter(i=>!i.checkValidity()).map(i=>i.id+'='+i.value), typeof document.querySelector('#ss-form').onsubmit, document.querySelector('#toast').textContent]"))
+        assert len(UPLOADS) == n_up + 1 and "[gcode_macro _MONOLITH_USER_START]" in UPLOADS[-1] and "    G4 P500" in UPLOADS[-1], (page.text_content("#ss-msg"), errors, [m["method"] for m in sent][-6:])
+        assert any(m["method"] == "printer.restart" for m in sent)
+        page.locator("[data-widget=startseq]").screenshot(path=os.path.join(OUT, "24_startablauf.png"))
+        for ws in h.sockets:
+            ws.send(json.dumps({"jsonrpc": "2.0", "method": "notify_status_update", "params": [{"print_stats": {"state": "printing"}}, 1]}))
         page.fill("#dev-serial", "MONO1-000077")
         page.fill("#dev-maker", "Monolith GmbH")
         page.click("#device-form button[type=submit]")

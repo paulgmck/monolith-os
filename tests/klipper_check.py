@@ -59,9 +59,12 @@ def stub_serial():
     return os.path.join(WORK, "stubs")
 
 
-def run_case(name, printer_cfg_text, gcode, dicts, stubs):
+def run_case(name, printer_cfg_text, gcode, dicts, stubs, extra_files=None):
     cfg_dir = os.path.join(WORK, name)
     shutil.copytree(os.path.join(ROOT, "config"), cfg_dir)
+    for fname, text in (extra_files or {}).items():
+        with open(os.path.join(cfg_dir, fname), "w") as f:
+            f.write(text)
     cfg = os.path.join(cfg_dir, "printer.cfg")
     with open(cfg, "w") as f:
         f.write(printer_cfg_text)
@@ -147,6 +150,13 @@ gcode:
                  # Extruder-Karte der App
                  "M109 S210\nSAVE_GCODE_STATE NAME=_ext\nM83\nG1 E10 F300\nG1 E-5 F300\nRESTORE_GCODE_STATE NAME=_ext\n"
                  "SET_PRESSURE_ADVANCE SMOOTH_TIME=0.03\nSET_PRESSURE_ADVANCE ADVANCE=0.05\n" + W("pa", "0.05"))
+    user_cfg = ("[gcode_macro _MONOLITH_USER_START]\ngcode:\n    SET_GCODE_VARIABLE MACRO=_MONOLITH_STATE VARIABLE=pause_reason VALUE='\"userstart\"'\n"
+                "[gcode_macro _MONOLITH_USER_END]\ngcode:\n    SET_GCODE_VARIABLE MACRO=_MONOLITH_STATE VARIABLE=pause_reason VALUE='\"userend\"'\n")
+    start_seq = ("MONOLITH_SET_MESH MODE=off\n"
+                 "MONOLITH_SET_START SOAK=0.01 WIPE=1 WIPE_X0=30 WIPE_X1=60 WIPE_Y=210 WIPE_Z=1 WIPE_COUNT=2 PURGE=left PURGE_LEN=150 PURGE_E=12\n"
+                 "PRINT_START MATERIAL=PLA\n" + W("z", "0.6") + W("reason", "userstart") + "PRINT_END\n"
+                 "MONOLITH_SET_START PURGE=off WIPE=0\nPRINT_START\n" + W("reason", "userstart") + "PRINT_END\n" + W("reason", "")
+                 + "MONOLITH_SET_START PURGE=adaptive\nPRINT_START\n" + W("z", "0.6") + "PRINT_END\n")
     sensor_cfg = open(os.path.join(ROOT, "config", "optional", "monolith_filament_sensor.cfg")).read()
     sensor = ("MONOLITH_SET_MESH MODE=off\nSET_FILAMENT_SENSOR SENSOR=filament ENABLE=0\nPRINT_START\nG1 X50 Y50 Z3 F6000\n"
               "PAUSE REASON=runout\nRESUME\n" + W("paused", "0") + "PRINT_END\n")
@@ -161,6 +171,9 @@ gcode:
         ("neo_netz_modi", neo_t, mesh_modes),
         ("neo_netz_adaptiv", neo_t, pa_check),
         ("neo_material_pause", neo_t, materials),
+        ("neo_startablauf", neo_t, start_seq, {"monolith_user.cfg": user_cfg}),
+        ("neo_start_adaptiv", neo_t, pa.replace("M83 ; relative Extrusion", "_ERWARTE_WERT NAME=reason VALUE=userstart\nM83 ; relative Extrusion", 1)
+            .replace("PRINT_START", "MONOLITH_SET_START PURGE=adaptive\nPRINT_START", 1), {"monolith_user.cfg": user_cfg}),
         ("neo_filament_sensor", neo_t + "\n" + sensor_cfg, sensor),
         ("neo_erste_schicht", neo_t, first.replace("M83 ; relative Extrusion", "_ERWARTE_NETZ ART=adaptiv\n_ERWARTE_WERT NAME=target VALUE=240\nM83 ; relative Extrusion", 1)),
         ("neo_basis", neo, macros),
@@ -168,7 +181,7 @@ gcode:
         ("neo_usb_sensor", neo.replace("#[include input_shaper/shaper_usb.cfg]", "[include input_shaper/shaper_usb.cfg]"), "G28\n"),
         ("neo_zwei_sensoren", neo.replace("#[include input_shaper/shaper_usb.cfg]", "[include input_shaper/shaper_dual.cfg]"), "G28\n"),
     ]
-    results = [run_case(n, c, g, dicts, stubs) for n, c, g in cases]
+    results = [run_case(c[0], c[1], c[2], dicts, stubs, c[3] if len(c) > 3 else None) for c in cases]
     if not all(results):
         sys.exit(1)
     print("KLIPPER-CHECK OK")

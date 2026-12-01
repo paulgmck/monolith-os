@@ -570,6 +570,50 @@
 
     <!-- ============================================================ Einstellungen -->
     <section id="tab-settings-printer" class="tab grid" data-title="Drucker" hidden>
+      <section data-widget="startseq" data-title="Startablauf" class="card widget" data-need="admin">
+        <div class="card-head"><h2>Startablauf <span class="muted small">– läuft vor jedem Druck</span></h2>
+          <button class="btn btn-small" id="ss-test" title="Startablauf einmal ohne Druck ausführen">Testlauf</button></div>
+        <ol class="ss-steps" id="ss-steps"></ol>
+        <form id="ss-form" class="ss-form">
+          <fieldset>
+            <legend>Bett durchwärmen</legend>
+            <label class="row tight"><input type="number" id="ss-soak" min="0" max="30" step="0.5"> <span class="muted small">Minuten warten, wenn das Bett heiß ist (0 = aus)</span></label>
+          </fieldset>
+          <fieldset>
+            <legend>Düse abstreifen</legend>
+            <label class="row tight"><input type="checkbox" id="ss-wipe"> <span>An einer Bürste abstreifen <span class="muted small">(nur mit montierter Bürste)</span></span></label>
+            <div class="ss-wipe-fields" id="ss-wipe-fields">
+              <label>X von<input type="number" id="ss-wipe-x0" step="0.5"></label>
+              <label>X bis<input type="number" id="ss-wipe-x1" step="0.5"></label>
+              <label>Y<input type="number" id="ss-wipe-y" step="0.5"></label>
+              <label>Z<input type="number" id="ss-wipe-z" step="0.1" min="0"></label>
+              <label>Durchgänge<input type="number" id="ss-wipe-count" min="1" max="10" step="1"></label>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>Reinigungslinie</legend>
+            <div class="ss-purge" role="radiogroup" aria-label="Reinigungslinie">
+              <label><input type="radio" name="ss-purge" value="left"> Am linken Rand <span class="muted small">– zwei Bahnen</span></label>
+              <label><input type="radio" name="ss-purge" value="adaptive"> Vor dem Druckteil <span class="muted small">– kurz, braucht Objektdaten</span></label>
+              <label><input type="radio" name="ss-purge" value="off"> Keine</label>
+            </div>
+            <div class="row tight">
+              <label class="ss-inline">Länge <input type="number" id="ss-purge-len" min="20" max="300" step="5"> mm</label>
+              <label class="ss-inline">Filament <input type="number" id="ss-purge-e" min="0" max="60" step="1"> mm</label>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>Eigene Befehle</legend>
+            <label class="stack"><span class="small">Vor dem Druck <span class="muted">(nach der Reinigungslinie)</span></span>
+              <textarea id="ss-user-start" rows="3" class="mono" spellcheck="false" placeholder="z. B. M117 Los geht's"></textarea></label>
+            <label class="stack"><span class="small">Nach dem Druck <span class="muted">(bevor die Heizungen ausgehen)</span></span>
+              <textarea id="ss-user-end" rows="3" class="mono" spellcheck="false" placeholder="z. B. G1 Y220 F3000"></textarea></label>
+            <p class="muted small">Eigene Befehle landen in <code>monolith_user.cfg</code>. Ändern startet Klipper kurz neu.</p>
+          </fieldset>
+          <div class="row"><button class="btn btn-primary" type="submit">Speichern</button><span id="ss-msg" class="muted small"></span></div>
+        </form>
+      </section>
+
       <section class="card widget" data-widget="device" data-title="Gerätedaten" data-need="admin">
         <div class="card-head"><h2>Gerätedaten</h2></div>
         <form id="device-form" class="stack">

@@ -482,8 +482,120 @@ class PrintControls {
       : `Gilt bis zum nächsten Druckstart. Für ${mat} ist noch kein PA gespeichert.`;
   }
 
+  // ================================================================ Startablauf
+  startCfg() {
+    const d = ((App.state["gcode_macro _MONOLITH_START_DEFAULTS"] || {}).cfg) || {};
+    const v = this.vars(), c = {};
+    for (const k of ["soak", "wipe", "wipe_x0", "wipe_x1", "wipe_y", "wipe_z", "wipe_count", "purge", "purge_len", "purge_e"]) {
+      c[k] = v["start_" + k] != null ? v["start_" + k] : d[k];
+    }
+    return c;
+  }
+
+  async loadStart() {
+    if (!this.q("#ss-form")) return;
+    this.ssDirty = false;
+    this.fillStart();
+    let text = "";
+    try {
+      const res = await App.authFetch(`/server/files/config/monolith_user.cfg?t=${Date.now()}`);
+      if (res.ok) text = await res.text();
+    } catch (e) { /* keine Datei */ }
+    const part = (name) => {
+      const m = new RegExp(`\\[gcode_macro ${name}\\]\\s*\\ngcode:\\n([\\s\\S]*?)(?=\\n\\[|$)`).exec(text);
+      return m ? m[1].split("\n").map((l) => l.replace(/^    /, "")).join("\n").trim() : "";
+    };
+    this.userStart = part("_MONOLITH_USER_START");
+    this.userEnd = part("_MONOLITH_USER_END");
+    this.q("#ss-user-start").value = this.userStart;
+    this.q("#ss-user-end").value = this.userEnd;
+  }
+
+  fillStart() {
+    const c = this.startCfg();
+    if (c.purge == null) return;
+    this.q("#ss-soak").value = +c.soak;
+    this.q("#ss-wipe").checked = +c.wipe === 1;
+    this.q("#ss-wipe-x0").value = +c.wipe_x0; this.q("#ss-wipe-x1").value = +c.wipe_x1;
+    this.q("#ss-wipe-y").value = +c.wipe_y; this.q("#ss-wipe-z").value = +c.wipe_z;
+    this.q("#ss-wipe-count").value = +c.wipe_count;
+    document.querySelectorAll("input[name=ss-purge]").forEach((r) => (r.checked = r.value === String(c.purge)));
+    this.q("#ss-purge-len").value = +c.purge_len; this.q("#ss-purge-e").value = +c.purge_e;
+    this.renderStartSteps();
+  }
+
+  renderStartSteps() {
+    const ol = this.q("#ss-steps");
+    if (!ol) return;
+    const f = (sel) => this.q(sel);
+    const soak = +f("#ss-soak").value || 0;
+    const wipe = f("#ss-wipe").checked;
+    const purge = (document.querySelector("input[name=ss-purge]:checked") || {}).value || "left";
+    const mesh = { adaptive: "adaptiv", full: "ganzes Bett", saved: "gespeichertes Netz", off: "aus" }[String(this.vars().mesh_mode || "adaptive")] || "adaptiv";
+    const custom = f("#ss-user-start").value.trim();
+    const steps = [
+      ["Bett heizen, Düse vorwärmen", "75 % der Drucktemperatur, damit nichts tropft", true],
+      ["Referenzieren", "alle Achsen", true],
+      ["Bettnetz", mesh + " (Kalibrierung → Netz vor dem Druck)", mesh !== "aus"],
+      ["Bett durchwärmen", soak ? `${fmtNum(soak, 1)} min` : "aus", soak > 0],
+      ["Düse auf Drucktemperatur", "", true],
+      ["Düse abstreifen", wipe ? `${f("#ss-wipe-count").value}× an der Bürste` : "aus", wipe],
+      ["Reinigungslinie", { left: "am linken Rand", adaptive: "vor dem Druckteil", off: "keine" }[purge], purge !== "off"],
+      ["Eigene Befehle", custom ? `${custom.split("\n").length} Zeile(n)` : "keine", !!custom],
+    ];
+    ol.innerHTML = steps.map(([t, d, on]) => `<li class="${on ? "" : "is-off"}"><b>${escapeHtml(t)}</b>${d ? `<span class="muted small">${escapeHtml(d)}</span>` : ""}</li>`).join("");
+    this.q("#ss-wipe-fields").hidden = !wipe;
+  }
+
+  async saveStart() {
+    const num = (sel) => parseFloat(String(this.q(sel).value).replace(",", "."));
+    const purge = (document.querySelector("input[name=ss-purge]:checked") || {}).value || "left";
+    const parts = [`SOAK=${num("#ss-soak") || 0}`, `WIPE=${this.q("#ss-wipe").checked ? 1 : 0}`, `PURGE=${purge}`,
+      `PURGE_LEN=${num("#ss-purge-len")}`, `PURGE_E=${num("#ss-purge-e")}`];
+    if (this.q("#ss-wipe").checked) {
+      parts.push(`WIPE_X0=${num("#ss-wipe-x0")}`, `WIPE_X1=${num("#ss-wipe-x1")}`, `WIPE_Y=${num("#ss-wipe-y")}`,
+        `WIPE_Z=${num("#ss-wipe-z")}`, `WIPE_COUNT=${Math.round(num("#ss-wipe-count"))}`);
+    }
+    if (parts.some((p) => /=NaN$/.test(p))) { App.toast("Bitte alle Felder ausfüllen", true); return; }
+    const us = this.q("#ss-user-start").value.trim(), ue = this.q("#ss-user-end").value.trim();
+    const customChanged = us !== (this.userStart || "") || ue !== (this.userEnd || "");
+    if (customChanged && this.printing()) { App.toast("Eigene Befehle erst nach dem Druck ändern (Klipper startet neu)", true); return; }
+    const msg = this.q("#ss-msg");
+    try {
+      await App.api.gcode(`MONOLITH_SET_START ${parts.join(" ")}`);
+      if (customChanged) {
+        const block = (name, body) => `[gcode_macro ${name}]\ngcode:\n${body ? body.split("\n").map((l) => "    " + l).join("\n") + "\n" : ""}`;
+        const text = "# Von monolithOS geschrieben (Einstellungen → Drucker → Startablauf)\n\n" +
+          block("_MONOLITH_USER_START", us) + "\n" + block("_MONOLITH_USER_END", ue);
+        await App.api.call("server.monolith.post_backups", { action: "create", label: "Vor Änderung des Startablaufs" }).catch(() => {});
+        await App.api.upload(new File([text], "monolith_user.cfg", { type: "text/plain" }), null, "config", "");
+        this.userStart = us; this.userEnd = ue;
+        msg.textContent = "Gespeichert – Klipper startet neu …";
+        await App.api.call("printer.restart").catch(() => {});
+      } else msg.textContent = "Gespeichert ✓";
+      App.toast("Startablauf gespeichert");
+    } catch (e) { msg.textContent = e.message; App.toast(e.message, true); }
+  }
+
+  testStart() {
+    if (this.printing()) { App.toast("Es läuft gerade ein Druck", true); return; }
+    const mat = this.currentMaterial().toUpperCase();
+    if (!confirm(`Startablauf jetzt einmal ausführen (Material ${mat})?\n\nDer Drucker heizt auf, referenziert, misst und druckt die Reinigungslinie. Danach schaltet er wieder ab.`)) return;
+    this.send(`PRINT_START MATERIAL=${mat}\nPRINT_END`).then(() => App.toast("Testlauf gestartet"));
+  }
+
+  bindStart() {
+    const form = this.q("#ss-form");
+    if (!form) return;
+    form.onsubmit = (e) => { e.preventDefault(); this.saveStart(); };
+    form.oninput = () => { this.ssDirty = true; this.renderStartSteps(); };
+    form.onchange = () => this.renderStartSteps();
+    this.q("#ss-test").onclick = () => this.testStart();
+  }
+
   // ================================================================ gemeinsam
   bind() {
+    this.bindStart();
     this.bindExtruder();
     this.factorEdit = {};
     this.bindFactors();
@@ -503,6 +615,10 @@ class PrintControls {
     this.renderFactors();
     this.renderGoto();
     this.renderExtruder();
+    if (!this.ssDirty && this.q("#ss-form") && !this.q("#ss-form").contains(document.activeElement)) {
+      const key = JSON.stringify(this.startCfg()) + (this.vars().mesh_mode || "");
+      if (key !== this.ssKey) { this.ssKey = key; this.fillStart(); }
+    }
     const z = this.zOffset(), printing = this.printing();
     this.baby.forEach((b) => b.render(z, printing));
     const pb = this.q("#print-babystep");

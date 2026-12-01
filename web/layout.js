@@ -33,7 +33,7 @@ const PAGE_DEFAULTS = {
   calib: { cols: { mobile: 1, tablet: 1, desktop: 2, wide: 2 },
     preset: { 2: [["first-layer", "mesh", "pa"], ["mesh-plan", "shaper"]] } },
   "settings-printer": { cols: { mobile: 1, tablet: 1, desktop: 2, wide: 2 },
-    preset: { 2: [["config"], ["device", "cams", "setup"]] } },
+    preset: { 2: [["startseq", "setup"], ["config", "device", "cams"]] } },
   "settings-access": { cols: { mobile: 1, tablet: 2, desktop: 2, wide: 3 },
     preset: { 2: [["users", "notify"], ["slicer"]], 3: [["users"], ["slicer"], ["notify"]] } },
   "settings-updates": { cols: { mobile: 1, tablet: 2, desktop: 2, wide: 2 } },
