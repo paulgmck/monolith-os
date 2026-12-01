@@ -98,7 +98,7 @@ code { font-family: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace; f
   padding: env(safe-area-inset-top) 0 0;
 }
 .appbar-row {
-  max-width: 1480px; margin: 0 auto; display: flex; align-items: center; gap: 8px 24px;
+  max-width: 2560px; margin: 0 auto; display: flex; align-items: center; gap: 8px 24px;
   padding: 12px 28px; flex-wrap: wrap;
 }
 .brand { display: flex; align-items: center; gap: 11px; min-width: 0; }
@@ -126,7 +126,7 @@ code { font-family: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace; f
   .tabs { order: 3; flex-basis: 100%; margin: 0 -8px; }
 }
 
-.main-col { min-width: 0; width: 100%; max-width: 1480px; margin: 0 auto; display: flex; flex-direction: column; }
+.main-col { min-width: 0; width: 100%; max-width: 2560px; margin: 0 auto; display: flex; flex-direction: column; }
 .pagebar { display: flex; align-items: center; gap: 12px 22px; flex-wrap: wrap; padding: 22px 28px 4px; }
 .pagebar h1 { min-width: 120px; }
 .pagebar-right { display: flex; align-items: center; gap: 10px; margin-left: auto; }
@@ -164,7 +164,7 @@ main { padding: 16px 28px 48px; }
    (stretch), die letzte jeder Spalte reicht bis unten. */
 .grid {
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px;
-  align-items: stretch; max-width: 1800px;
+  align-items: stretch;
 }
 .widget { min-width: 0; }
 .widget-hidden { display: none !important; }
@@ -182,7 +182,7 @@ main { padding: 16px 28px 48px; }
 .card-head h2 .muted { font-weight: 400; }
 
 /* Dialog „Oberfläche anpassen“ */
-.layout-dialog { width: min(920px, calc(100vw - 24px)); max-width: none; max-height: calc(100vh - 40px); padding: 0; border: 1px solid var(--line);
+.layout-dialog { width: min(920px, calc(100vw - 24px)); max-width: none; overflow-y: auto; max-height: calc(100vh - 40px); padding: 0; border: 1px solid var(--line);
   border-radius: var(--radius); background: var(--surface); color: var(--text); box-shadow: var(--pop-shadow); }
 .layout-dialog::backdrop { background: rgba(11, 16, 21, .55); }
 .layout-dialog > * { padding-left: 24px; padding-right: 24px; }
@@ -211,7 +211,7 @@ main { padding: 16px 28px 48px; }
 .ld-grip { display: inline-flex; color: var(--muted); }
 .ld-grip svg { width: 16px; height: 16px; fill: currentColor; }
 .ld-item label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 500; }
-.ld-item label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ld-item label span { overflow-wrap: anywhere; line-height: 1.25; }
 .ld-item input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); flex: none; }
 .ld-move { display: inline-flex; gap: 2px; }
 .ld-move button { width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
@@ -621,3 +621,11 @@ dialog h2 { font-size: 1.1rem; }
 .goto-fields label i { font-style: normal; }
 .goto-fields input { width: 100%; min-width: 0; }
 @media (max-width: 560px) { .goto-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); } .goto-fields .btn { grid-column: 1 / -1; } }
+
+/* Unterseiten im Admin-Bereich */
+.subtabs { display: flex; gap: 4px; padding: 3px; border-radius: var(--radius-sm); background: var(--surface); border: 1px solid var(--line); flex-wrap: wrap; }
+.subtabs button { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: .88rem; font-weight: 500; padding: 7px 12px; border-radius: 5px; cursor: pointer; white-space: nowrap; }
+.subtabs button:hover { color: var(--text); }
+.subtabs button.active { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+@media (max-width: 760px) { .subtabs { order: 4; width: 100%; overflow-x: auto; flex-wrap: nowrap; } }
+.widget #cfg-text { flex: 1 1 auto; min-height: 360px; }

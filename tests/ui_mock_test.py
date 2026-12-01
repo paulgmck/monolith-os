@@ -432,6 +432,10 @@ def main():
         page.screenshot(path=os.path.join(OUT, "3_spulen.png"), full_page=True)
 
         page.click("[data-tab=settings]")
+        page.wait_for_selector("#settings-subtabs:not([hidden]) [data-sub=printer].active")
+        page.screenshot(path=os.path.join(OUT, "4a_admin_drucker.png"), full_page=True)
+        page.click("#settings-subtabs [data-sub=access]")
+        assert page.url.endswith("#settings-access")
         page.wait_for_selector("#users li >> text=ben")
         assert page.input_value("#notify-topic") == "monolith-werkstatt-7f3k"
         page.select_option("#users li:nth-child(2) select", "zuschauer")
@@ -441,6 +445,8 @@ def main():
         page.wait_for_timeout(200)
         nm = [m for m in sent if m["method"] == "server.monolith.post_notifications"]
         assert nm and nm[-1]["params"]["url"] == "ntfy://monolith-werkstatt-7f3k", nm
+        page.screenshot(path=os.path.join(OUT, "4b_admin_zugang.png"), full_page=True)
+        page.click("#settings-subtabs [data-sub=printer]")
         page.fill("#dev-serial", "MONO1-000077")
         page.fill("#dev-maker", "Monolith GmbH")
         page.click("#device-form button[type=submit]")
@@ -449,6 +455,7 @@ def main():
         assert any(m["method"] == "server.database.post_item" and m["params"].get("key") == "settings"
                    and m["params"]["value"].get("device", {}).get("maker") == "Monolith GmbH" for m in sent)
         # Dienste: Status und Neustart einzeln
+        page.click("#settings-subtabs [data-sub=system]")
         page.wait_for_selector("#svc-list li[data-svc=crowsnest]")
         assert page.locator("#svc-list li").count() == 4
         assert page.text_content("#svc-list li[data-svc=klipper]").count("Klipper") >= 1
@@ -463,6 +470,8 @@ def main():
         page.wait_for_function("document.querySelector('#svc-list li[data-svc=crowsnest]').textContent.includes('läuft')")
         page.locator("[data-widget=services]").screenshot(path=os.path.join(OUT, "19_dienste.png"))
         # Slicer-Verbindung: API-Schlüssel verborgen, anzeigen, neu erzeugen
+        page.click("#settings-subtabs [data-sub=access]")
+        page.wait_for_function("document.querySelector('#slicer-key').textContent.includes('•')")
         assert page.text_content("#slicer-url") == "http://monolith.local"     # localhost -> Name im Netzwerk
         assert "•" in page.text_content("#slicer-key")
         page.click("#slicer-show")
@@ -640,15 +649,19 @@ def main():
         page.select_option("#cfg-file", "moonraker.conf")
         page.wait_for_selector("#cfg-ro:not([hidden])")
         assert page.is_disabled("#cfg-save")
+        page.select_option("#cfg-file", "printer.cfg")
+        page.click("#settings-subtabs [data-sub=updates]")
         page.wait_for_selector("#updates li >> text=Update verfügbar")
         assert page.locator("#backups li").count() == 2
         page.click("#updates li:has-text('Klipper') button")
         page.wait_for_function("document.querySelector('#upd-log').textContent.includes('Update Finished')")
         assert any(m["method"] == "machine.update.upgrade" and m["params"] == {"name": "klipper"} for m in sent)
+        page.screenshot(path=os.path.join(OUT, "13_updates_sicherungen.png"), full_page=True)
+        page.click("#settings-subtabs [data-sub=system]")
         with page.expect_download() as dl:
             page.click("#diag-run")
         assert dl.value.suggested_filename == "monolith_diagnose_test.zip"
-        page.select_option("#cfg-file", "printer.cfg")
+        page.click("#settings-subtabs [data-sub=printer]")
         page.wait_for_timeout(400)
         page.screenshot(path=os.path.join(OUT, "13_verwaltung.png"), full_page=True)
         assert not errors, errors

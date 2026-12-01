@@ -984,17 +984,39 @@ async function loadNotifications() {
 
 // =================================================================== Bedienelemente
 const TAB_TITLE = { overview: "Übersicht", files: "Dateien", history: "Verlauf", spools: "Spulen",
-                    calib: "Kalibrierung", settings: "Admin-Einstellungen" };
+                    calib: "Kalibrierung", settings: "Admin" };
+const SETTINGS_SUBS = ["printer", "access", "updates", "system"];
+let lastSettingsSub = "printer";
+
 function showTab(name) {
-  const btn = document.querySelector(`.tabs button[data-tab="${name}"]`);
-  if (!btn || btn.hidden) name = "overview";
-  $("#page-title").textContent = TAB_TITLE[name] || "";
-  $$(".tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
+  // Admin hat Unterseiten: settings-printer, settings-access, …
+  let [main, sub] = name.split("-");
+  if (main === "settings") {
+    sub = SETTINGS_SUBS.includes(sub) ? sub : lastSettingsSub;
+    lastSettingsSub = sub;
+    name = "settings-" + sub;
+  }
+  const btn = document.querySelector(`.tabs button[data-tab="${main}"]`);
+  if (!btn || btn.hidden) { main = "overview"; name = "overview"; }
+  $("#page-title").textContent = TAB_TITLE[main] || "";
+  $$(".tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === main));
   $$(".tab").forEach((t) => (t.hidden = t.id !== "tab-" + name));
-  if (name === "history") loadHistory();
-  if (name === "spools") loadSpools();
-  if (name === "calib") { calib.refresh().then(() => { admin._meshKey = null; admin.renderMesh(); }); meshPlan.refresh(); }
-  if (name === "settings" && App.can("admin")) { loadUsers(); loadNotifications(); admin.loadFiles(); admin.refreshUpdates(false); admin.loadServices(); admin.loadSlicer(); }
+  const subnav = $("#settings-subtabs");
+  subnav.hidden = main !== "settings";
+  subnav.querySelectorAll("[data-sub]").forEach((b) => {
+    const on = main === "settings" && b.dataset.sub === lastSettingsSub;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-current", on ? "page" : "false");
+  });
+  if (main === "history") loadHistory();
+  if (main === "spools") loadSpools();
+  if (main === "calib") { calib.refresh().then(() => { admin._meshKey = null; admin.renderMesh(); }); meshPlan.refresh(); }
+  if (main === "settings" && App.can("admin")) {
+    if (sub === "printer") admin.loadFiles();
+    if (sub === "access") { loadUsers(); loadNotifications(); admin.loadSlicer(); }
+    if (sub === "updates") { admin.refreshUpdates(false); admin.loadBackups(); }
+    if (sub === "system") admin.loadServices();
+  }
   updateCameraStream();
   if (chart) chart.render();
   try { history.replaceState(null, "", "#" + name); } catch (e) { /* egal */ }
@@ -1002,6 +1024,7 @@ function showTab(name) {
 
 function bindUi() {
   $$(".tabs button").forEach((b) => (b.onclick = () => showTab(b.dataset.tab)));
+  $$("#settings-subtabs [data-sub]").forEach((b) => (b.onclick = () => showTab("settings-" + b.dataset.sub)));
   $("#estop").onclick = () => run(() => App.api.call("printer.emergency_stop"));
   $("#user-chip").onclick = (e) => {
     e.stopPropagation();

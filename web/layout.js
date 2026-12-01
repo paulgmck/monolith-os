@@ -32,10 +32,12 @@ const PAGE_DEFAULTS = {
     preset: { 2: [["spool-active", "materials"], ["spool-list"]] } },
   calib: { cols: { mobile: 1, tablet: 1, desktop: 2, wide: 2 },
     preset: { 2: [["first-layer", "mesh", "pa"], ["mesh-plan", "shaper"]] } },
-  settings: { cols: { mobile: 1, tablet: 2, desktop: 2, wide: 3 },
-    preset: {
-      2: [["config", "updates", "services", "backups"], ["device", "users", "slicer", "notify", "cams", "diag", "setup", "account"]],
-    } },
+  "settings-printer": { cols: { mobile: 1, tablet: 1, desktop: 2, wide: 2 },
+    preset: { 2: [["config"], ["device", "cams", "setup"]] } },
+  "settings-access": { cols: { mobile: 1, tablet: 2, desktop: 2, wide: 3 },
+    preset: { 2: [["users", "notify"], ["slicer"]], 3: [["users"], ["slicer"], ["notify"]] } },
+  "settings-updates": { cols: { mobile: 1, tablet: 2, desktop: 2, wide: 2 } },
+  "settings-system": { cols: { mobile: 1, tablet: 2, desktop: 2, wide: 2 } },
 };
 
 const LICON = {
@@ -47,7 +49,9 @@ const LICON = {
   close: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>',
 };
 
-const PAGE_NAMES = { overview: "Übersicht", files: "Dateien", history: "Verlauf", spools: "Spulen", calib: "Kalibrierung", settings: "Admin" };
+const PAGE_NAMES = { overview: "Übersicht", files: "Dateien", history: "Verlauf", spools: "Spulen", calib: "Kalibrierung",
+  "settings-printer": "Admin · Drucker", "settings-access": "Admin · Benutzer & Zugang",
+  "settings-updates": "Admin · Updates & Sicherungen", "settings-system": "Admin · System" };
 
 class LayoutManager {
   constructor() {
@@ -170,7 +174,10 @@ class LayoutManager {
     const sig = JSON.stringify(cols);
     if (tabEl._layoutSig === sig) return;
     tabEl._layoutSig = sig;
-    tabEl.style.gridTemplateColumns = `repeat(${n}, minmax(0, 1fr))`;
+    // Mittlere Spalten etwas breiter (Kamera, Bewegung), äußere schmaler – wie bei Mainsail
+    tabEl.style.gridTemplateColumns = n >= 3
+      ? Array.from({ length: n }, (_, i) => (i === 0 || i === n - 1 ? "minmax(0, 1fr)" : "minmax(0, 1.35fr)")).join(" ")
+      : `repeat(${n}, minmax(0, 1fr))`;
     const rows = Math.max(1, ...cols.map((c) => c.length));
     cols.forEach((c, ci) => c.forEach((id, ri) => {
       const w = byId[id];
@@ -209,6 +216,7 @@ class LayoutManager {
     const l = this.layoutFor(this.tabEl, dev);
     const max = this.dev(dev).max;
     const here = this.device;
+    this.dlg.style.width = `min(calc(100vw - 24px), ${Math.max(720, l.cols.length * 300 + 60)}px)`;
     this.dlg.innerHTML = `
       <form method="dialog" class="ld-head">
         <h2>Oberfläche anpassen <span class="muted">– ${escapeHtml(PAGE_NAMES[tab] || tab)}</span></h2>
