@@ -64,6 +64,7 @@ jobs:
           test -L mnt/etc/systemd/system/multi-user.target.wants/klipper.service
           test -L mnt/etc/systemd/system/multi-user.target.wants/moonraker.service
           test -L mnt/etc/systemd/system/multi-user.target.wants/ssh.service
+          grep -q "Restart=always" mnt/etc/systemd/system/crowsnest.service.d/monolith.conf
           grep -q "rotation_distance: 7.531" mnt/home/monolith/printer_data/config/printer.cfg
           test -L mnt/home/monolith/printer_data/config/monolith_macros.cfg
           test -s mnt/boot/firmware/monolith-firmware/ender3-v2-neo-klipper.bin

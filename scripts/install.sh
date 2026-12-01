@@ -196,6 +196,12 @@ CROWSNEST_ADD_CROWSNEST_MOONRAKER="0"
 CNCONF
   (cd "$HOME/crowsnest" && sudo CROWSNEST_UNATTENDED=1 make install) || \
     echo "WARNUNG: crowsnest fehlgeschlagen – später: cd ~/crowsnest && sudo make install"
+  # USB-Kameras melden sich beim Booten oft erst nach crowsnest an, oder werden
+  # später eingesteckt. Dann beendet sich crowsnest ("No usable Devices") –
+  # deshalb ohne Aufgeben alle 15 s neu versuchen.
+  sudo mkdir -p /etc/systemd/system/crowsnest.service.d
+  printf '[Unit]\nStartLimitIntervalSec=0\n\n[Service]\nRestart=always\nRestartSec=15\n' | \
+    sudo tee /etc/systemd/system/crowsnest.service.d/monolith.conf >/dev/null
 fi
 
 # --------------------------------------------------------------------- Spulenverwaltung (Spoolman)
