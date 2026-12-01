@@ -1,0 +1,6 @@
+# CustoPiZer-Einstellungen für das monolithOS-Image
+EDITBASE_ARCH=aarch64
+# Platz für Klipper, Moonraker, Compiler, Spoolman, Kamera (MB)
+EDITBASE_IMAGE_ENLARGEROOT=5000
+# Danach auf Inhalt + Reserve verkleinern (MB); beim ersten Start wächst es auf die ganze SD-Karte
+EDITBASE_IMAGE_RESIZEROOT=300

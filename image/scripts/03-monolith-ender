@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# monolithOS-Image, Schritt 3: Werte für Pauls Ender 3 V2 Neo + passende Mainboard-Firmware
+set -x
+set -e
+export LC_ALL=C
+source /common.sh
+install_cleanup_trap
+
+USERNAME=monolith
+HOME_DIR=/home/$USERNAME
+CFG=$HOME_DIR/printer_data/config/printer.cfg
+
+# Eigene Werte: anderer Extruder, CR-Touch-Abstand
+sed -i '/^\[extruder\]/,/^\[/ s/^rotation_distance:.*/rotation_distance: 7.531/' "$CFG"
+sed -i '/^\[bltouch\]/,/^\[/ s/^z_offset:.*/z_offset: 1.3/' "$CFG"
+grep -q "rotation_distance: 7.531" "$CFG"
+grep -q "z_offset: 1.3" "$CFG"
+
+# Kalibrierwerte aus der App (Pressure Advance PLA)
+sudo -u "$USERNAME" tee "$HOME_DIR/printer_data/config/monolith_variables.cfg" >/dev/null <<'VARS'
+[Variables]
+pa_pla = 0.04
+VARS
+
+# Gerätedaten für die App
+echo '{"model": "Ender 3 V2 Neo", "serial": "ENDER-NEO"}' | sudo -u "$USERNAME" tee "$HOME_DIR/printer_data/monolith_device.json" >/dev/null
+
+# --- Klipper-Firmware für das Creality-Mainboard 4.2.2 (STM32F103, 28 KiB Bootloader, USART1)
+# Gleicher Klipper-Stand wie auf dem Pi -> keine "MCU-Version passt nicht"-Meldung
+sudo -u "$USERNAME" bash -c "
+  set -e
+  cd $HOME_DIR/klipper
+  cat > /tmp/ender-neo.config <<'KCFG'
+CONFIG_MACH_STM32=y
+CONFIG_MACH_STM32F103=y
+CONFIG_STM32_FLASH_START_7000=y
+CONFIG_STM32_SERIAL_USART1=y
+KCFG
+  make clean KCONFIG_CONFIG=/tmp/ender-neo.config
+  make olddefconfig KCONFIG_CONFIG=/tmp/ender-neo.config
+  make -j\$(nproc) KCONFIG_CONFIG=/tmp/ender-neo.config
+  mkdir -p $HOME_DIR/printer_data/config/firmware
+  cp out/klipper.bin $HOME_DIR/printer_data/config/firmware/ender3-v2-neo-klipper.bin
+  cp /tmp/ender-neo.config $HOME_DIR/printer_data/config/firmware/ender3-v2-neo.config
+  make clean KCONFIG_CONFIG=/tmp/ender-neo.config
+"
+BOOT=/boot/firmware; [ -d "$BOOT" ] || BOOT=/boot
+mkdir -p "$BOOT/monolith-firmware"
+cp "$HOME_DIR/printer_data/config/firmware/ender3-v2-neo-klipper.bin" "$BOOT/monolith-firmware/"
+cat > "$BOOT/monolith-firmware/LIESMICH.txt" <<'TXT'
+Klipper-Firmware für den Ender 3 V2 Neo (Creality-Mainboard 4.2.2)
+====================================================================
+Nur nötig, wenn die App "MCU-Version passt nicht" o. ä. meldet.
+
+1. Eine leere microSD-Karte (FAT32) für den DRUCKER nehmen.
+2. ender3-v2-neo-klipper.bin darauf kopieren und umbenennen,
+   z. B. in firmware-20261201.bin (der Name muss neu sein!).
+3. Drucker aus, Karte in den Drucker, Drucker an, 1 Minute warten.
+4. Karte wieder herausnehmen.
+
+Die gleiche Datei liegt auf dem Pi unter printer_data/config/firmware/.
+TXT

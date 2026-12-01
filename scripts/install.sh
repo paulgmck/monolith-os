@@ -19,6 +19,10 @@ KLIPPER_BRANCH="${KLIPPER_BRANCH:-master}"                                  # sp
 MOONRAKER_REPO="${MOONRAKER_REPO:-https://github.com/Arksine/moonraker.git}"
 INSTALL_CAMERA="${INSTALL_CAMERA:-1}"       # crowsnest (Webcam-Stream)
 INSTALL_SPOOLMAN="${INSTALL_SPOOLMAN:-1}"   # Spoolman (Spulenverwaltung)
+PRINTER_TEMPLATE="${PRINTER_TEMPLATE:-printer.cfg}"   # Vorlage aus config/ für die erste printer.cfg
+# MONOLITH_IMAGE=1: Bau eines SD-Karten-Images (chroot, kein laufendes systemd).
+# Dienste werden nur aktiviert, nicht gestartet; Raspberry Pi wird angenommen.
+MONOLITH_IMAGE="${MONOLITH_IMAGE:-0}"
 
 SRC_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 DATA_DIR="$HOME/printer_data"
@@ -86,7 +90,7 @@ fi
 "$HOME/klippy-env/bin/pip" install numpy || echo "WARNUNG: numpy fehlt – Input Shaper geht erst nach: ~/klippy-env/bin/pip install numpy"
 
 # Auf dem Raspberry Pi: SPI + "Linux-MCU" für einen ADXL345 an den GPIO-Pins
-if grep -qi raspberry /proc/device-tree/model 2>/dev/null; then
+if [ "$MONOLITH_IMAGE" = "1" ] || grep -qi raspberry /proc/device-tree/model 2>/dev/null; then
   log "Raspberry Pi erkannt: SPI und Klipper-Host-MCU (für ADXL345 am Pi)"
   sudo raspi-config nonint do_spi 0 || true
   (
@@ -136,7 +140,7 @@ EOF
 # --------------------------------------------------------------------- Konfiguration
 log "Konfiguration"
 # printer.cfg gehört dem Gerät (Kalibrierwerte aus SAVE_CONFIG) -> nie überschreiben
-[ -e "$DATA_DIR/config/printer.cfg" ] || cp "$SRC_DIR/config/printer.cfg" "$DATA_DIR/config/printer.cfg"
+[ -e "$DATA_DIR/config/printer.cfg" ] || cp "$SRC_DIR/config/$PRINTER_TEMPLATE" "$DATA_DIR/config/printer.cfg"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 # Makros gehören zur Software: verknüpft, kommen mit jedem Update mit
 if [ -f "$DATA_DIR/config/monolith_macros.cfg" ] && [ ! -L "$DATA_DIR/config/monolith_macros.cfg" ]; then
@@ -167,7 +171,11 @@ fi
 link_or_copy "$SRC_DIR/moonraker_components/monolith.py" "$HOME/moonraker/moonraker/components/monolith.py"
 grep -qx "moonraker/components/monolith.py" "$HOME/moonraker/.git/info/exclude" 2>/dev/null || \
   echo "moonraker/components/monolith.py" >> "$HOME/moonraker/.git/info/exclude"
-"$HOME/moonraker/scripts/install-moonraker.sh" -f -c "$DATA_DIR/config/moonraker.conf"
+if [ "$MONOLITH_IMAGE" = "1" ]; then
+  "$HOME/moonraker/scripts/install-moonraker.sh" -f -z -c "$DATA_DIR/config/moonraker.conf"
+else
+  "$HOME/moonraker/scripts/install-moonraker.sh" -f -c "$DATA_DIR/config/moonraker.conf"
+fi
 
 # Moonraker darf Klipper/Moonraker neu starten
 printf '%s\n' klipper moonraker crowsnest Spoolman > "$DATA_DIR/moonraker.asvc"
@@ -219,6 +227,12 @@ sudo rm -f /etc/nginx/sites-enabled/default
 sudo nginx -t
 
 # --------------------------------------------------------------------- Dienste
+if [ "$MONOLITH_IMAGE" = "1" ]; then
+  log "Dienste aktivieren (Image – Start beim ersten Booten)"
+  sudo systemctl enable klipper moonraker nginx
+  log "Fertig (Image)"
+  exit 0
+fi
 log "Dienste starten"
 sudo systemctl daemon-reload
 sudo systemctl enable klipper moonraker

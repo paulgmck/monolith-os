@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# monolithOS-Image, Schritt 2: Klipper, Moonraker, monolithOS, Kamera, Spoolman
+set -x
+set -e
+export LC_ALL=C
+source /common.sh
+install_cleanup_trap
+
+USERNAME=monolith
+HOME_DIR=/home/$USERNAME
+REPO="${MONOLITH_REPO:-https://github.com/paulgmck/monolith-os.git}"
+REF="${MONOLITH_REF:-main}"
+
+apt-get update
+apt-get install -y git sudo
+
+# monolithOS als Git-Kopie, damit "Aktualisieren" in der App funktioniert
+sudo -u "$USERNAME" git clone "$REPO" "$HOME_DIR/monolith-os"
+sudo -u "$USERNAME" git -C "$HOME_DIR/monolith-os" checkout -B main "$REF"
+sudo -u "$USERNAME" git -C "$HOME_DIR/monolith-os" branch --set-upstream-to=origin/main main || true
+
+# Installation wie auf einem laufenden Pi, nur ohne Dienste zu starten
+sudo -u "$USERNAME" -H env MONOLITH_IMAGE=1 PRINTER_TEMPLATE=printer-ender3-v2-neo.cfg \
+  bash "$HOME_DIR/monolith-os/scripts/install.sh"
+
+# Pflicht-Dienste müssen installiert sein, sonst ist das Image unbrauchbar
+for unit in klipper moonraker nginx; do
+  test -f "/etc/systemd/system/$unit.service" -o -f "/lib/systemd/system/$unit.service"
+done
+test -x "$HOME_DIR/klippy-env/bin/python"
+test -x "$HOME_DIR/moonraker-env/bin/python"

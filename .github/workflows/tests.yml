@@ -26,7 +26,7 @@ jobs:
       - name: Netz-Vorschau
         run: node tests/test_meshplan.js
       - name: Shell-Syntax
-        run: bash -n scripts/install.sh
+        run: bash -n scripts/install.sh && for f in image/scripts/0* image/scripts/99*; do bash -n "$f"; done
 
   klipper:
     name: Konfiguration mit echtem Klipper (Simulation)

@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# monolithOS-Image, Schritt 1: Benutzer, Name im Netzwerk, SSH
+set -x
+set -e
+export LC_ALL=C
+source /common.sh
+install_cleanup_trap
+
+USERNAME=monolith
+PASSWORD=monolith
+HOST=monolith
+
+# --- Benutzer "monolith" (Raspberry Pi OS hat keinen fertigen Benutzer mehr)
+if id pi >/dev/null 2>&1 && ! id "$USERNAME" >/dev/null 2>&1; then
+  usermod -l "$USERNAME" -d "/home/$USERNAME" -m pi
+  groupmod -n "$USERNAME" pi
+elif ! id "$USERNAME" >/dev/null 2>&1; then
+  useradd -m -s /bin/bash -u 1000 "$USERNAME"
+fi
+for g in sudo adm dialout tty video plugdev gpio i2c spi input netdev users render audio; do
+  getent group "$g" >/dev/null && usermod -aG "$g" "$USERNAME"
+done
+echo "$USERNAME:$PASSWORD" | chpasswd
+# Während des Baus ohne Passwort (wird in 99-cleanup wieder entfernt)
+echo "$USERNAME ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/010_monolith-build
+chmod 440 /etc/sudoers.d/010_monolith-build
+
+# Ersteinrichtungs-Assistent von Raspberry Pi OS abschalten (Benutzer gibt es schon)
+systemctl disable userconfig.service 2>/dev/null || true
+rm -f /etc/systemd/system/multi-user.target.wants/userconfig.service
+rm -f /etc/ssh/sshd_config.d/rename_user.conf
+rm -f /etc/xdg/autostart/piwiz.desktop
+
+# --- Name im Netzwerk: monolith.local
+echo "$HOST" > /etc/hostname
+sed -i "s/127\.0\.1\.1.*/127.0.1.1\t$HOST/" /etc/hosts
+grep -q "127.0.1.1" /etc/hosts || echo -e "127.0.1.1\t$HOST" >> /etc/hosts
+
+# --- SSH an, Passwort-Anmeldung erlaubt
+systemctl enable ssh
+systemctl enable avahi-daemon 2>/dev/null || true
+
+# --- Zeitzone und Sprache
+ln -sf /usr/share/zoneinfo/Europe/Berlin /etc/localtime
+echo "Europe/Berlin" > /etc/timezone

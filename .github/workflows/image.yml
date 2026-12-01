@@ -1,0 +1,94 @@
+name: SD-Karten-Image
+
+# Baut das monolithOS-Image für den Raspberry Pi (3B+, 4, 5).
+# - automatisch bei jedem veröffentlichten Release (Image wird ans Release gehängt)
+# - von Hand: Actions → "SD-Karten-Image" → "Run workflow" (Image als Artefakt)
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  BASE_IMAGE_URL: https://downloads.raspberrypi.com/raspios_lite_arm64/images/raspios_lite_arm64-2025-05-13/2025-05-13-raspios-bookworm-arm64-lite.img.xz
+
+jobs:
+  image:
+    name: Image bauen
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version bestimmen
+        id: v
+        run: |
+          if [ "${{ github.event_name }}" = "release" ]; then V="${{ github.event.release.tag_name }}"; else V="dev-$(date -u +%Y%m%d)-${GITHUB_SHA::7}"; fi
+          echo "version=${V#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Platz schaffen
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: Raspberry Pi OS Lite (64 Bit) laden
+        run: |
+          mkdir -p build
+          curl -fL --retry 3 -o base.img.xz "$BASE_IMAGE_URL"
+          xz -d -T0 base.img.xz
+          mv base.img build/input.img
+          ls -lh build
+
+      - name: Image anpassen (CustoPiZer)
+        uses: OctoPrint/CustoPiZer@main
+        with:
+          workspace: "${{ github.workspace }}/build"
+          scripts: "${{ github.workspace }}/image/scripts"
+          config: "${{ github.workspace }}/image/config.local"
+          environment: '{ "MONOLITH_REF": "${{ github.sha }}", "MONOLITH_VERSION": "${{ steps.v.outputs.version }}" }'
+
+      - name: Prüfen und packen
+        id: pack
+        run: |
+          NAME="monolithOS-${{ steps.v.outputs.version }}.img"
+          sudo mv build/output.img "$NAME"
+          sudo chown "$USER" "$NAME"
+          # Inhalt prüfen: Dienste, Konfiguration, Firmware
+          LOOP=$(sudo losetup -fP --show "$NAME")
+          mkdir -p mnt
+          sudo mount "${LOOP}p2" mnt
+          sudo mount "${LOOP}p1" mnt/boot/firmware
+          set -x
+          test -L mnt/etc/systemd/system/multi-user.target.wants/klipper.service
+          test -L mnt/etc/systemd/system/multi-user.target.wants/moonraker.service
+          test -L mnt/etc/systemd/system/multi-user.target.wants/ssh.service
+          grep -q "rotation_distance: 7.531" mnt/home/monolith/printer_data/config/printer.cfg
+          test -L mnt/home/monolith/printer_data/config/monolith_macros.cfg
+          test -s mnt/boot/firmware/monolith-firmware/ender3-v2-neo-klipper.bin
+          test "$(cat mnt/etc/hostname)" = monolith
+          cat mnt/etc/monolithos-release
+          set +x
+          sudo umount mnt/boot/firmware mnt
+          sudo losetup -d "$LOOP"
+          xz -T0 -6 "$NAME"
+          sha256sum "$NAME.xz" > "$NAME.xz.sha256"
+          ls -lh
+          echo "file=$NAME.xz" >> "$GITHUB_OUTPUT"
+
+      - name: Ans Release hängen
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" "${{ steps.pack.outputs.file }}" "${{ steps.pack.outputs.file }}.sha256" --clobber
+
+      - name: Als Artefakt speichern
+        if: github.event_name != 'release'
+        uses: actions/upload-artifact@v4
+        with:
+          name: monolithOS-image
+          path: |
+            ${{ steps.pack.outputs.file }}
+            ${{ steps.pack.outputs.file }}.sha256
+          retention-days: 14
