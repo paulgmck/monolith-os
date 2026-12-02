@@ -452,7 +452,7 @@ def main():
         # Startablauf
         page.wait_for_function("document.querySelector('#ss-purge-len').value === '180'")
         assert page.is_checked("input[name=ss-purge][value=left]")
-        assert page.locator("#ss-steps li").count() == 8
+        assert page.locator("#ss-steps li").count() == 9
         page.check("input[name=ss-purge][value=adaptive]")
         page.fill("#ss-soak", "2")
         page.check("#ss-wipe")
@@ -797,8 +797,32 @@ def main():
         page.wait_for_selector("#materials tr[data-mat=petg] [data-mat-reset]:not([hidden])")
         assert "angepasst" in page.text_content("#materials tr[data-mat=petg]")
         page.locator("[data-widget=materials]").screenshot(path=os.path.join(OUT, "17_materialprofile.png"))
-        # Erste Schicht
+        # Z-Offset kalibrieren
         page.click("[data-tab=calib]")
+        page.wait_for_selector("[data-widget=zoffset] #zc-current >> text=1,3")
+        page.uncheck("#zc-heat")
+        page.click("#zc-start")
+        page.wait_for_timeout(200)
+        assert any(m["method"] == "printer.gcode.script" and m["params"]["script"].endswith("G28\nPROBE_CALIBRATE") for m in sent)
+        for ws in h.sockets:
+            ws.send(json.dumps({"jsonrpc": "2.0", "method": "notify_status_update", "params": [{"manual_probe": {"is_active": True, "z_position": 1.8}}, 1]}))
+        page.wait_for_selector("#zc-active:not([hidden])")
+        assert "1,800" in page.text_content("#zc-z")
+        page.click("[data-tz='-0.05']")
+        page.click("#zc-accept")
+        page.wait_for_timeout(200)
+        scripts = [m["params"]["script"] for m in sent if m["method"] == "printer.gcode.script"]
+        assert "TESTZ Z=-0.05" in scripts and "ACCEPT" in scripts
+        for ws in h.sockets:
+            ws.send(json.dumps({"jsonrpc": "2.0", "method": "notify_status_update", "params": [{"manual_probe": {"is_active": False}, "configfile": {"save_config_pending": True}}, 1]}))
+        page.wait_for_selector("#zc-pending:not([hidden])")
+        page.locator("[data-widget=zoffset]").screenshot(path=os.path.join(OUT, "25_zoffset.png"))
+        page.click("#zc-save")
+        page.wait_for_timeout(200)
+        assert "SAVE_CONFIG" in [m["params"]["script"] for m in sent if m["method"] == "printer.gcode.script"]
+        for ws in h.sockets:
+            ws.send(json.dumps({"jsonrpc": "2.0", "method": "notify_status_update", "params": [{"configfile": {"save_config_pending": False}}, 1]}))
+        # Erste Schicht
         page.wait_for_selector("[data-widget=first-layer] [data-babystep] [data-zsave]:not([hidden])")
         assert not page.is_disabled("[data-widget=first-layer] [data-zsave]")
         page.click("[data-widget=first-layer] [data-zsave]")

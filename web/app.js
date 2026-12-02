@@ -144,6 +144,7 @@ const SUBSCRIBE = {
   bed_mesh: ["profile_name", "mesh_min", "mesh_max", "probed_matrix", "profiles"],
   webhooks: ["state", "state_message"],
   exclude_object: ["objects", "current_object", "excluded_objects"],
+  configfile: ["save_config_pending"],
   gcode_move: ["homing_origin", "gcode_position", "speed_factor", "extrude_factor"], pause_resume: ["is_paused"],
   "gcode_macro _MONOLITH_MATERIALS": ["defaults"], "gcode_macro _MONOLITH_START_DEFAULTS": ["cfg"], "gcode_macro _MONOLITH_STATE": null,
   "filament_switch_sensor filament": ["filament_detected", "enabled"],

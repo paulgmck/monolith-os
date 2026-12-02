@@ -375,6 +375,41 @@
 
     <!-- ============================================================ Kalibrierung -->
     <section id="tab-calib" class="tab grid" hidden>
+      <section data-widget="zoffset" data-title="Z-Offset" class="card widget" data-need="bediener">
+        <div class="card-head">
+          <h2>Z-Offset kalibrieren <span class="muted small">– Abstand zwischen Sensor und Düse</span></h2>
+          <span id="zc-current" class="pill">–</span>
+        </div>
+        <div id="zc-idle">
+          <ol class="zc-steps">
+            <li>Düse und Bett säubern, ein normales Blatt Papier bereitlegen.</li>
+            <li><b>Starten:</b> Der Drucker heizt auf, referenziert, misst mit dem Sensor und fährt die Düse über die Bettmitte.</li>
+            <li>Papier unter die Düse legen und die Düse in kleinen Schritten absenken, bis das Papier beim Hin- und Herschieben <b>leicht kratzt</b>.</li>
+            <li><b>Übernehmen</b>, dann <b>Speichern</b> – Klipper startet dafür kurz neu.</li>
+          </ol>
+          <div class="row tight">
+            <label class="row tight"><input type="checkbox" id="zc-heat" checked> Vorher heizen <span class="muted small">(Bett auf Drucktemperatur, Düse 150 °C – genauer, weil sich alles ausdehnt)</span></label>
+          </div>
+          <div class="row"><button class="btn btn-primary" id="zc-start">Kalibrierung starten</button></div>
+        </div>
+        <div id="zc-active" class="zc-active" hidden>
+          <p class="small">Papier unter die Düse – absenken, bis es leicht kratzt:</p>
+          <div class="zc-now"><span class="label">Düse bei</span><b class="mono" id="zc-z">–</b></div>
+          <div class="zc-keys" role="group" aria-label="Düse bewegen">
+            <button class="btn" data-tz="1">+1</button><button class="btn" data-tz="0.1">+0,1</button><button class="btn" data-tz="0.05">+0,05</button><button class="btn" data-tz="0.01">+0,01</button>
+            <button class="btn" data-tz="-1">−1</button><button class="btn" data-tz="-0.1">−0,1</button><button class="btn" data-tz="-0.05">−0,05</button><button class="btn" data-tz="-0.01">−0,01</button>
+          </div>
+          <div class="row">
+            <button class="btn btn-primary" id="zc-accept">Übernehmen</button>
+            <button class="btn btn-ghost" id="zc-abort">Abbrechen</button>
+          </div>
+        </div>
+        <div id="zc-pending" class="zc-pending" hidden>
+          <p class="small"><b>Neuer Wert ermittelt</b> – noch nicht gespeichert. Speichern startet Klipper kurz neu.</p>
+          <button class="btn btn-primary" id="zc-save">Speichern &amp; neu starten</button>
+        </div>
+      </section>
+
       <section data-widget="mesh" data-title="Bettnetz" class="card widget" id="mesh-card">
         <div class="card-head">
           <h2>Bettnetz <span class="muted small">– wie eben ist das Druckbett?</span></h2>

@@ -31,7 +31,7 @@ const PAGE_DEFAULTS = {
   spools: { cols: { mobile: 1, tablet: 2, desktop: 2, wide: 2 },
     preset: { 2: [["spool-active", "materials"], ["spool-list"]] } },
   calib: { cols: { mobile: 1, tablet: 1, desktop: 2, wide: 2 },
-    preset: { 2: [["first-layer", "mesh", "pa"], ["mesh-plan", "shaper"]] } },
+    preset: { 2: [["zoffset", "mesh", "pa"], ["first-layer", "mesh-plan", "shaper"]] } },
   "settings-printer": { cols: { mobile: 1, tablet: 1, desktop: 2, wide: 2 },
     preset: { 2: [["startseq", "setup"], ["config", "device", "cams"]] } },
   "settings-access": { cols: { mobile: 1, tablet: 2, desktop: 2, wide: 3 },

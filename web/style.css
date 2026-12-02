@@ -657,3 +657,12 @@ dialog h2 { font-size: 1.1rem; }
 .ss-purge { display: grid; gap: 4px; }
 .ss-inline { display: inline-flex; align-items: center; gap: 6px; font-size: .9rem; margin-right: 12px; }
 .ss-form textarea { width: 100%; font-size: .85rem; }
+
+/* ---------------------------------------------------------------- Z-Offset kalibrieren */
+.zc-steps { margin: 4px 0 10px; padding-left: 20px; display: grid; gap: 4px; }
+.zc-active, .zc-pending { display: grid; gap: 10px; }
+.zc-now { display: flex; align-items: baseline; gap: 10px; }
+.zc-now b { font-size: 1.8rem; font-variant-numeric: tabular-nums; }
+.zc-keys { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.zc-keys .btn { min-height: 44px; justify-content: center; font-variant-numeric: tabular-nums; }
+.zc-pending { margin-top: 10px; padding: 12px; border-radius: var(--radius-sm); background: var(--accent-soft); }

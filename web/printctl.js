@@ -482,6 +482,50 @@ class PrintControls {
       : `Gilt bis zum nächsten Druckstart. Für ${mat} ist noch kein PA gespeichert.`;
   }
 
+  // ================================================================ Z-Offset kalibrieren (PROBE_CALIBRATE)
+  probeName() { return ["bltouch", "probe"].find((k) => this.cfg[k]) || Object.keys(this.cfg).find((k) => k.startsWith("probe_eddy_current")); }
+
+  bindZCal() {
+    if (!this.q("#zc-start")) return;
+    this.q("#zc-start").onclick = () => this.startZCal();
+    document.querySelectorAll("[data-tz]").forEach((b) => (b.onclick = () => this.send(`TESTZ Z=${b.dataset.tz}`)));
+    this.q("#zc-accept").onclick = () => this.send("ACCEPT").then(() => App.toast("Übernommen – jetzt speichern"));
+    this.q("#zc-abort").onclick = () => this.send("ABORT");
+    this.q("#zc-save").onclick = () => {
+      if (this.printing()) { App.toast("Erst nach dem Druck speichern", true); return; }
+      if (!confirm("Neuen Z-Offset in printer.cfg speichern? Klipper startet dafür kurz neu.")) return;
+      this.send("SAVE_CONFIG").then(() => App.toast("Gespeichert – Klipper startet neu"));
+    };
+  }
+
+  startZCal() {
+    if (this.printing()) { App.toast("Während eines Drucks nicht möglich", true); return; }
+    if (!this.probeName()) { App.toast("Kein Sensor (BLTouch/CR Touch) in der Konfiguration", true); return; }
+    const lines = ["SET_GCODE_OFFSET Z=0", "BED_MESH_CLEAR"];
+    if (this.q("#zc-heat").checked) {
+      const bed = this.profile(this.currentMaterial()).bed || 60;
+      lines.push(`M140 S${bed}`, "M104 S150", "G28", `M190 S${bed}`, "M109 S150");
+    } else lines.push("G28");
+    lines.push("PROBE_CALIBRATE");
+    App.toast(this.q("#zc-heat").checked ? "Heizt auf und referenziert – das dauert ein paar Minuten …" : "Referenziert und misst …");
+    this.send(lines.join("\n"));
+  }
+
+  renderZCal() {
+    if (!this.q("#zc-start")) return;
+    const mp = App.state.manual_probe || {};
+    const active = !!mp.is_active;
+    const pending = !!(App.state.configfile || {}).save_config_pending;
+    this.q("#zc-idle").hidden = active;
+    this.q("#zc-active").hidden = !active;
+    this.q("#zc-pending").hidden = active || !pending;
+    if (active) this.q("#zc-z").textContent = mp.z_position != null ? (+mp.z_position).toFixed(3).replace(".", ",") + " mm" : "–";
+    this.q("#zc-start").disabled = this.printing();
+    const name = this.probeName();
+    const zo = name && this.cfg[name] ? this.cfg[name].z_offset : null;
+    this.q("#zc-current").textContent = zo != null ? `aktuell ${fmtNum(zo, 3)} mm` : "kein Sensor";
+  }
+
   // ================================================================ Startablauf
   startCfg() {
     const d = ((App.state["gcode_macro _MONOLITH_START_DEFAULTS"] || {}).cfg) || {};
@@ -534,10 +578,11 @@ class PrintControls {
     const mesh = { adaptive: "adaptiv", full: "ganzes Bett", saved: "gespeichertes Netz", off: "aus" }[String(this.vars().mesh_mode || "adaptive")] || "adaptiv";
     const custom = f("#ss-user-start").value.trim();
     const steps = [
-      ["Bett heizen, Düse vorwärmen", "75 % der Drucktemperatur, damit nichts tropft", true],
+      ["Bett heizen, Düse vorwärmen", "Düse auf 75 % der Drucktemperatur, damit nichts tropft", true],
       ["Referenzieren", "alle Achsen", true],
-      ["Bettnetz", mesh + " (Kalibrierung → Netz vor dem Druck)", mesh !== "aus"],
+      ["Warten, bis das Bett heiß ist", "", true],
       ["Bett durchwärmen", soak ? `${fmtNum(soak, 1)} min` : "aus", soak > 0],
+      ["Z neu messen und Bettnetz", mesh + " – am heißen Bett (Kalibrierung → Netz vor dem Druck)", true],
       ["Düse auf Drucktemperatur", "", true],
       ["Düse abstreifen", wipe ? `${f("#ss-wipe-count").value}× an der Bürste` : "aus", wipe],
       ["Reinigungslinie", { left: "am linken Rand", adaptive: "vor dem Druckteil", off: "keine" }[purge], purge !== "off"],
@@ -603,6 +648,7 @@ class PrintControls {
   // ================================================================ gemeinsam
   bind() {
     this.bindStart();
+    this.bindZCal();
     this.bindExtruder();
     this.factorEdit = {};
     this.bindFactors();
@@ -622,6 +668,7 @@ class PrintControls {
     this.renderFactors();
     this.renderGoto();
     this.renderExtruder();
+    this.renderZCal();
     if (!this.ssDirty && this.q("#ss-form") && !this.q("#ss-form").contains(document.activeElement)) {
       const key = JSON.stringify(this.startCfg()) + (this.vars().mesh_mode || "");
       if (key !== this.ssKey) { this.ssKey = key; this.fillStart(); }

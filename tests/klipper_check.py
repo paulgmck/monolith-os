@@ -152,7 +152,10 @@ gcode:
                  "LOAD_FILAMENT\nUNLOAD_FILAMENT TEMP=200\n"
                  # Extruder-Karte der App
                  "M109 S210\nSAVE_GCODE_STATE NAME=_ext\nM83\nG1 E10 F300\nG1 E-5 F300\nRESTORE_GCODE_STATE NAME=_ext\n"
-                 "SET_PRESSURE_ADVANCE SMOOTH_TIME=0.03\nSET_PRESSURE_ADVANCE ADVANCE=0.05\n" + W("pa", "0.05"))
+                 "SET_PRESSURE_ADVANCE SMOOTH_TIME=0.03\nSET_PRESSURE_ADVANCE ADVANCE=0.05\n" + W("pa", "0.05")
+                 # Z-Offset-Kalibrierung der App
+                 + "SET_GCODE_OFFSET Z=0\nBED_MESH_CLEAR\nM140 S60\nM104 S150\nG28\nM190 S60\nM109 S150\nPROBE_CALIBRATE\n"
+                 "TESTZ Z=-0.1\nTESTZ Z=0.05\nACCEPT\n")
     user_cfg = ("[gcode_macro _MONOLITH_USER_START]\ngcode:\n    SET_GCODE_VARIABLE MACRO=_MONOLITH_STATE VARIABLE=pause_reason VALUE='\"userstart\"'\n"
                 "[gcode_macro _MONOLITH_USER_END]\ngcode:\n    SET_GCODE_VARIABLE MACRO=_MONOLITH_STATE VARIABLE=pause_reason VALUE='\"userend\"'\n")
     start_seq = ("MONOLITH_SET_MESH MODE=off\n"
