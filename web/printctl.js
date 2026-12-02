@@ -170,6 +170,7 @@ class PrintControls {
     card.hidden = !(active && objects.length);
     if (card.hidden) { this.objKey = null; return; }
     const map = this.q("#objects-map");
+    if (App.scrolling && map.childElementCount) return;
     const key = JSON.stringify([objects.map((o) => o.name), [...excluded], eo.current_object, map.clientWidth, App.can("bediener")]);
     if (key === this.objKey) return;
     this.objKey = key;
@@ -657,7 +658,14 @@ class PrintControls {
     const fl = this.q("#fl-print");
     if (fl) fl.onclick = () => this.printFirstLayer();
     document.querySelectorAll("[data-fil]").forEach((b) => (b.onclick = () => this.filament(b.dataset.fil, b.dataset.filSelect)));
-    window.addEventListener("resize", () => { this.objKey = null; this.renderObjects(); });
+    // iPhone meldet beim Ein-/Ausblenden der Adressleiste ständig "resize" – nur auf Breite reagieren
+    let lastW = window.innerWidth;
+    window.addEventListener("resize", () => {
+      if (window.innerWidth === lastW) return;
+      lastW = window.innerWidth;
+      this.objKey = null; this.renderObjects();
+    });
+    window.addEventListener("monolith-layout", () => { this.objKey = null; this.renderObjects(); });
   }
 
   renderStatus() {

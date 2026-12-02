@@ -44,6 +44,7 @@ class TempChart {
   setWindow(min) { this.windowMin = min; this.render(); }
 
   render() {
+    if (window.App && App.scrolling) return;          // nach dem Scrollen wird nachgezeichnet
     const w = this.el.clientWidth, h = this.el.clientHeight || 170;
     if (!w) return;
     const pad = { l: 34, r: 56, t: 8, b: 20 };

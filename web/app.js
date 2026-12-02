@@ -199,6 +199,24 @@ function merge(target, src) {
   }
 }
 
+// Während gescrollt wird (vor allem iPhone/Safari), keine großen Bereiche neu zeichnen:
+// Ersetzte Elemente unter dem Finger brechen dort die Scroll-Geste ab, und
+// Größenänderungen während des Nachlaufs lassen die Seite springen.
+App.scrolling = false;
+let scrollIdleTimer = null;
+function markScrolling() {
+  App.scrolling = true;
+  clearTimeout(scrollIdleTimer);
+  scrollIdleTimer = setTimeout(() => {
+    App.scrolling = false;
+    if (chart) chart.render();
+  }, 400);
+}
+window.addEventListener("scroll", markScrolling, { passive: true });
+window.addEventListener("touchmove", markScrolling, { passive: true });
+window.addEventListener("touchstart", markScrolling, { passive: true });
+window.addEventListener("monolith-layout", () => { if (chart) chart.render(); });
+
 function setConn(text, cls) { const c = $("#conn"); c.textContent = text; c.className = "pill " + cls; }
 
 function log(line, cls) {

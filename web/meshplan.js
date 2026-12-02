@@ -17,7 +17,9 @@ class MeshPlan {
     this.root.querySelectorAll("input[name=mesh-mode]").forEach((r) => r.addEventListener("change", () => { this.dirty = true; this.draw(); }));
     this.q("#mesh-margin").addEventListener("input", () => { this.dirty = true; this.draw(); });
     this.q("#plan-source").addEventListener("change", (e) => this.pick(e.target.value));
-    window.addEventListener("resize", () => this.draw());
+    let lastW = window.innerWidth;
+    window.addEventListener("resize", () => { if (window.innerWidth !== lastW) { lastW = window.innerWidth; this.draw(); } });
+    window.addEventListener("monolith-layout", () => this.draw());
   }
 
   q(sel) { return this.root.querySelector(sel); }

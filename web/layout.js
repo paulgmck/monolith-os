@@ -190,7 +190,7 @@ class LayoutManager {
     const order = cols.flat().concat(Object.keys(byId).filter((id) => !cols.flat().includes(id)));
     const now = this.widgetsOf(tabEl).map((w) => w.dataset.widget);
     if (order.join() !== now.join()) order.forEach((id) => tabEl.appendChild(byId[id]));
-    window.dispatchEvent(new Event("resize"));
+    window.dispatchEvent(new Event("monolith-layout"));
   }
 
   // ---------------------------------------------------------------- Dialog „Oberfläche anpassen“
