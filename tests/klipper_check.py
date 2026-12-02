@@ -166,7 +166,13 @@ gcode:
                  # Testlauf der App: gedachtes Teil in der Bettmitte -> adaptives Netz
                  + "MONOLITH_SET_MESH MODE=adaptive\nEXCLUDE_OBJECT_DEFINE RESET=1\n"
                  "EXCLUDE_OBJECT_DEFINE NAME=testlauf CENTER=110,110 POLYGON=[[90,90],[130,90],[130,130],[90,130]]\n"
-                 "PRINT_START MATERIAL=PLA\n_ERWARTE_NETZ ART=adaptiv\nPRINT_END\nEXCLUDE_OBJECT_DEFINE RESET=1\n")
+                 "PRINT_START MATERIAL=PLA\n_ERWARTE_NETZ ART=adaptiv\nPRINT_END\nEXCLUDE_OBJECT_DEFINE RESET=1\n"
+                 # Parken nach dem Druck: Standard links + Bett vorne, dann rechts ohne Bett, 25 mm hoch
+                 + W("x", "0") + W("y", "235")
+                 + "MONOLITH_SET_START END_PARK=right END_FRONT=0 END_LIFT=25\nBED_MESH_CLEAR\nG28\nG1 X100 Y100 Z5 F6000\nPRINT_END\n"
+                 + W("x", "230") + W("y", "100") + W("z", "30")
+                 + "MONOLITH_SET_START END_PARK=off END_FRONT=1 END_LIFT=0\nG28\nG1 X100 Y100 Z5 F6000\nCANCEL_PRINT\n"
+                 + W("x", "100") + W("y", "235") + W("z", "5"))
     sensor_cfg = open(os.path.join(ROOT, "config", "optional", "monolith_filament_sensor.cfg")).read()
     sensor = ("MONOLITH_SET_MESH MODE=off\nSET_FILAMENT_SENSOR SENSOR=filament ENABLE=0\nPRINT_START\nG1 X50 Y50 Z3 F6000\n"
               "PAUSE REASON=runout\nRESUME\n" + W("paused", "0") + "PRINT_END\n")

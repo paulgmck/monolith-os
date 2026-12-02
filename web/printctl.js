@@ -531,7 +531,8 @@ class PrintControls {
   startCfg() {
     const d = ((App.state["gcode_macro _MONOLITH_START_DEFAULTS"] || {}).cfg) || {};
     const v = this.vars(), c = {};
-    for (const k of ["soak", "wipe", "wipe_x0", "wipe_x1", "wipe_y", "wipe_z", "wipe_count", "purge", "purge_len", "purge_e"]) {
+    for (const k of ["soak", "wipe", "wipe_x0", "wipe_x1", "wipe_y", "wipe_z", "wipe_count", "purge", "purge_len", "purge_e",
+                     "end_park", "end_lift", "end_front"]) {
       c[k] = v["start_" + k] != null ? v["start_" + k] : d[k];
     }
     return c;
@@ -566,6 +567,9 @@ class PrintControls {
     this.q("#ss-wipe-count").value = +c.wipe_count;
     document.querySelectorAll("input[name=ss-purge]").forEach((r) => (r.checked = r.value === String(c.purge)));
     this.q("#ss-purge-len").value = +c.purge_len; this.q("#ss-purge-e").value = +c.purge_e;
+    this.q("#ss-end-park").value = String(c.end_park || "left");
+    this.q("#ss-end-lift").value = c.end_lift != null ? +c.end_lift : 10;
+    this.q("#ss-end-front").checked = c.end_front == null || +c.end_front === 1;
     this.renderStartSteps();
   }
 
@@ -588,6 +592,9 @@ class PrintControls {
       ["Düse abstreifen", wipe ? `${f("#ss-wipe-count").value}× an der Bürste` : "aus", wipe],
       ["Reinigungslinie", { left: "am linken Rand", adaptive: "vor dem Druckteil", off: "keine" }[purge], purge !== "off"],
       ["Eigene Befehle", custom ? `${custom.split("\n").length} Zeile(n)` : "keine", !!custom],
+      ["Nach dem Druck", [`Düse ${f("#ss-end-lift").value || 0} mm hoch`,
+        { left: "Kopf nach links", right: "Kopf nach rechts", off: "" }[f("#ss-end-park").value],
+        f("#ss-end-front").checked ? "Bett nach vorne" : ""].filter(Boolean).join(", "), true],
     ];
     ol.innerHTML = steps.map(([t, d, on]) => `<li class="${on ? "" : "is-off"}"><b>${escapeHtml(t)}</b>${d ? `<span class="muted small">${escapeHtml(d)}</span>` : ""}</li>`).join("");
     this.q("#ss-wipe-fields").hidden = !wipe;
@@ -597,7 +604,8 @@ class PrintControls {
     const num = (sel) => parseFloat(String(this.q(sel).value).replace(",", "."));
     const purge = (document.querySelector("input[name=ss-purge]:checked") || {}).value || "left";
     const parts = [`SOAK=${num("#ss-soak") || 0}`, `WIPE=${this.q("#ss-wipe").checked ? 1 : 0}`, `PURGE=${purge}`,
-      `PURGE_LEN=${num("#ss-purge-len")}`, `PURGE_E=${num("#ss-purge-e")}`];
+      `PURGE_LEN=${num("#ss-purge-len")}`, `PURGE_E=${num("#ss-purge-e")}`,
+      `END_PARK=${this.q("#ss-end-park").value}`, `END_LIFT=${num("#ss-end-lift")}`, `END_FRONT=${this.q("#ss-end-front").checked ? 1 : 0}`];
     if (this.q("#ss-wipe").checked) {
       parts.push(`WIPE_X0=${num("#ss-wipe-x0")}`, `WIPE_X1=${num("#ss-wipe-x1")}`, `WIPE_Y=${num("#ss-wipe-y")}`,
         `WIPE_Z=${num("#ss-wipe-z")}`, `WIPE_COUNT=${Math.round(num("#ss-wipe-count"))}`);

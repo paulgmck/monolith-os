@@ -58,7 +58,8 @@ STATUS = {
         "abs": {"extruder": 250, "bed": 100, "fan": 20, "retract": 0.8, "retract_speed": 35},
         "tpu": {"extruder": 225, "bed": 50, "fan": 80, "retract": 0.6, "retract_speed": 20}}},
     "gcode_macro _MONOLITH_START_DEFAULTS": {"cfg": {"soak": 0, "wipe": 0, "wipe_x0": 30, "wipe_x1": 60, "wipe_y": 230, "wipe_z": 1.0,
-                                                      "wipe_count": 3, "purge": "left", "purge_len": 180, "purge_e": 15}},
+                                                      "wipe_count": 3, "purge": "left", "purge_len": 180, "purge_e": 15,
+                                                      "end_park": "left", "end_lift": 10, "end_front": 1}},
     "gcode_macro _MONOLITH_STATE": {"material": "pla", "fan_max": 1.0, "pause_reason": "", "resume_temp": 0},
     "filament_switch_sensor filament": {"filament_detected": True, "enabled": True},
 }
@@ -452,7 +453,9 @@ def main():
         # Startablauf
         page.wait_for_function("document.querySelector('#ss-purge-len').value === '180'")
         assert page.is_checked("input[name=ss-purge][value=left]")
-        assert page.locator("#ss-steps li").count() == 9
+        assert page.locator("#ss-steps li").count() == 10
+        assert page.is_checked("#ss-end-front") and page.input_value("#ss-end-park") == "left"
+        page.select_option("#ss-end-park", "right")
         page.check("input[name=ss-purge][value=adaptive]")
         page.fill("#ss-soak", "2")
         page.check("#ss-wipe")
@@ -469,7 +472,7 @@ def main():
             page.wait_for_timeout(100)
         page.wait_for_timeout(200)
         scripts = [m["params"]["script"] for m in sent if m["method"] == "printer.gcode.script"]
-        assert any(x.startswith("MONOLITH_SET_START SOAK=2 WIPE=1 PURGE=adaptive PURGE_LEN=180 PURGE_E=15 WIPE_X0=30") for x in scripts), (scripts[-3:], page.text_content("#ss-msg"), errors, page.evaluate("[document.querySelector('#ss-form').checkValidity(), [...document.querySelectorAll('#ss-form input')].filter(i=>!i.checkValidity()).map(i=>i.id+'='+i.value), typeof document.querySelector('#ss-form').onsubmit, document.querySelector('#toast').textContent]"))
+        assert any(x.startswith("MONOLITH_SET_START SOAK=2 WIPE=1 PURGE=adaptive PURGE_LEN=180 PURGE_E=15 END_PARK=right END_LIFT=10 END_FRONT=1 WIPE_X0=30") for x in scripts), (scripts[-3:], page.text_content("#ss-msg"), errors, page.evaluate("[document.querySelector('#ss-form').checkValidity(), [...document.querySelectorAll('#ss-form input')].filter(i=>!i.checkValidity()).map(i=>i.id+'='+i.value), typeof document.querySelector('#ss-form').onsubmit, document.querySelector('#toast').textContent]"))
         assert len(UPLOADS) == n_up + 1 and "[gcode_macro _MONOLITH_USER_START]" in UPLOADS[-1] and "    G4 P500" in UPLOADS[-1], (page.text_content("#ss-msg"), errors, [m["method"] for m in sent][-6:])
         assert any(m["method"] == "printer.restart" for m in sent)
         page.locator("[data-widget=startseq]").screenshot(path=os.path.join(OUT, "24_startablauf.png"))

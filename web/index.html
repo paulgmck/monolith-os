@@ -638,6 +638,17 @@
             </div>
           </fieldset>
           <fieldset>
+            <legend>Nach dem Druck</legend>
+            <div class="row tight">
+              <label class="ss-inline">Kopf <select id="ss-end-park">
+                <option value="left">nach links</option><option value="right">nach rechts</option><option value="off">bleibt stehen</option>
+              </select></label>
+              <label class="ss-inline">Düse anheben <input type="number" id="ss-end-lift" min="0" max="100" step="1"> mm</label>
+            </div>
+            <label class="row tight"><input type="checkbox" id="ss-end-front"> Bett ganz nach vorne fahren</label>
+            <p class="muted small">Gilt auch beim Abbrechen – so kommst du gut an das Teil.</p>
+          </fieldset>
+          <fieldset>
             <legend>Eigene Befehle</legend>
             <label class="stack"><span class="small">Vor dem Druck <span class="muted">(nach der Reinigungslinie)</span></span>
               <textarea id="ss-user-start" rows="3" class="mono" spellcheck="false" placeholder="z. B. M117 Los geht's"></textarea></label>
