@@ -22,8 +22,8 @@ const PAGE_DEFAULTS = {
   overview: {
     cols: { mobile: 1, tablet: 2, desktop: 2, wide: 3 },
     preset: {
-      2: [["print", "queue", "objects", "temps", "maintenance"], ["camera", "motion", "extruder", "console"]],
-      3: [["print", "queue", "objects", "extruder", "maintenance"], ["camera", "temps"], ["motion", "console"]],
+      2: [["print", "queue", "objects", "temps", "maintenance"], ["camera", "layers", "motion", "extruder", "console"]],
+      3: [["print", "queue", "objects", "extruder", "maintenance"], ["camera", "layers", "temps"], ["motion", "console"]],
     },
   },
   files: { cols: { mobile: 1, tablet: 1, desktop: 1, wide: 1 } },

@@ -137,7 +137,7 @@ const isMissing = (e) => e && (e.code === 404 || e.code === -32601 || /not found
 
 // =================================================================== App-Zustand
 const SUBSCRIBE = {
-  print_stats: null, display_status: null, virtual_sdcard: ["progress"],
+  print_stats: null, display_status: null, virtual_sdcard: ["progress", "file_position"],
   extruder: ["temperature", "target", "pressure_advance", "smooth_time", "can_extrude"], heater_bed: ["temperature", "target"],
   toolhead: ["position", "homed_axes", "max_accel", "axis_minimum", "axis_maximum"], monolith: null, manual_probe: null,
   save_variables: ["variables"],
@@ -210,6 +210,7 @@ function markScrolling() {
   scrollIdleTimer = setTimeout(() => {
     App.scrolling = false;
     if (chart) chart.render();
+    if (window.layerView) layerView.draw(false);
   }, 400);
 }
 window.addEventListener("scroll", markScrolling, { passive: true });
@@ -526,6 +527,7 @@ function render() {
   if (printCtl) printCtl.renderStatus();
   if (window.topMenus) topMenus.render();
   if (window.printQueue) printQueue.render();
+  if (window.layerView) layerView.update();
   const curMain = Object.keys(SIDENAV).find((m) => !$("#tab-" + m).hidden);
   if (curMain && !App.scrolling) {
     const key = curMain + lastSub[curMain] + JSON.stringify(sidenavStatus(curMain));
@@ -1363,6 +1365,7 @@ meshPlan = new MeshPlan();
 printCtl = new PrintControls();
 window.firmware = new Firmware();
 window.printQueue = new PrintQueue();
+window.layerView = new LayerView();
 window.topMenus = new TopMenus();
 admin = new AdminTools();
 layout = new LayoutManager();

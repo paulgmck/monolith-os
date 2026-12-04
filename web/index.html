@@ -151,6 +151,17 @@
 
       <section data-widget="queue" data-title="Warteschlange" class="card widget" hidden></section>
 
+      <section data-widget="layers" data-title="Schichtansicht" class="card widget" hidden>
+        <div class="card-head"><h2>Schichtansicht</h2><span id="lv-layer" class="muted small"></span></div>
+        <div class="lv-wrap"><canvas id="lv-canvas" role="img" aria-label="Schichtansicht"></canvas></div>
+        <p id="lv-msg" class="muted small" hidden></p>
+        <div class="row tight lv-ctl">
+          <input type="range" id="lv-slider" min="1" max="1" value="1" aria-label="Schicht wählen">
+          <button class="btn btn-small" id="lv-live" hidden>Live</button>
+        </div>
+        <p class="muted small lv-legend"><span class="lv-sw done"></span>gedruckt <span class="lv-sw todo"></span>noch offen <span class="lv-sw prev"></span>Schicht darunter</p>
+      </section>
+
       <section data-widget="objects" data-title="Objekte" class="card widget" hidden>
         <div class="card-head"><h2>Objekte <span class="muted small">– misslungene Teile überspringen</span></h2>
           <span id="objects-count" class="pill">–</span></div>
@@ -938,6 +949,7 @@
   <script src="admin.js"></script>
   <script src="layout.js"></script>
   <script src="queue.js"></script>
+  <script src="layerview.js"></script>
   <script src="wizard.js"></script>
   <script src="app.js"></script>
 </body>

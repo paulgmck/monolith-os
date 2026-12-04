@@ -791,3 +791,15 @@ main.has-sidenav { display: grid; grid-template-columns: 250px minmax(0, 1fr); g
 .job-thumb img { width: 100%; height: 100%; object-fit: contain; }
 .job-thumb svg { width: 20px; height: 20px; fill: none; stroke: var(--muted); stroke-width: 1.6; }
 .hint-box { padding: 10px 12px; border-radius: var(--radius-sm); background: var(--surface-2); border: 1px solid var(--line); margin-bottom: 10px; line-height: 1.45; }
+
+/* ---------------------------------------------------------------- Schichtansicht */
+.lv-wrap { width: 100%; background: var(--surface-2); border-radius: var(--radius-sm); overflow: hidden; }
+.lv-wrap canvas { display: block; margin: 0 auto; }
+.lv-ctl { margin-top: 8px; }
+.lv-ctl input[type=range] { flex: 1; }
+.lv-legend { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 6px 0 0; }
+.lv-sw { display: inline-block; width: 14px; height: 3px; border-radius: 2px; margin-left: 8px; }
+.lv-sw:first-child { margin-left: 0; }
+.lv-sw.done { background: var(--text); }
+.lv-sw.todo { background: var(--line-strong); }
+.lv-sw.prev { background: var(--line); }

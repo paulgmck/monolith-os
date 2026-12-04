@@ -32,7 +32,7 @@ def temp_store():
 STATUS = {
     "print_stats": {"state": "printing", "filename": "halterung_v3.gcode", "print_duration": 2712, "total_duration": 2790, "filament_used": 4380,
                     "info": {"current_layer": 38, "total_layer": 92}},
-    "display_status": {"progress": 0.42}, "virtual_sdcard": {"progress": 0.42},
+    "display_status": {"progress": 0.42}, "virtual_sdcard": {"progress": 0.42, "file_position": 0},
     "extruder": {"temperature": 209.6, "target": 210, "pressure_advance": 0.45}, "heater_bed": {"temperature": 59.8, "target": 60},
     "toolhead": {"position": [112.4, 87.1, 4.2, 0], "homed_axes": "xyz", "max_accel": 5000,
                  "axis_minimum": [-2, -2, -2, 0], "axis_maximum": [235, 235, 250, 0]},
@@ -63,9 +63,24 @@ STATUS = {
     "gcode_macro _MONOLITH_STATE": {"material": "pla", "fan_max": 1.0, "pause_reason": "", "resume_temp": 0},
     "filament_switch_sensor filament": {"filament_detected": True, "enabled": True},
 }
+def layered_gcode(layers=5):
+    """Zwei Teile, je Schicht Umriss + Füllung – für die Schichtansicht."""
+    out = ["; OrcaSlicer", "G90", "M83"]
+    for n in range(layers):
+        z = 0.2 + n * 0.2
+        out.append("G1 Z%.2f F600" % z)
+        for (x0, y0, x1, y1) in ((70, 80, 120, 120), (130, 85, 150, 115)):
+            out += ["G1 X%d Y%d F9000" % (x0, y0), "G1 X%d Y%d E2" % (x1, y0), "G1 X%d Y%d E2" % (x1, y1),
+                    "G1 X%d Y%d E2" % (x0, y1), "G1 X%d Y%d E2" % (x0, y0)]
+            for y in range(y0 + 4, y1, 4):
+                out += ["G1 X%d Y%d" % (x0 + 1, y), "G1 X%d Y%d E1" % (x1 - 1, y)]
+    return "\n".join(out) + "\n"
+
+
+LAYERED = layered_gcode()
 GCODE_OBJECTS = {
     "halterung_v3.gcode": "; OrcaSlicer\nEXCLUDE_OBJECT_DEFINE NAME=halterung_id_0 CENTER=95,100 POLYGON=[[70,80],[120,80],[120,120],[70,120]]\n"
-                          "EXCLUDE_OBJECT_DEFINE NAME=halterung_id_1 CENTER=140,100 POLYGON=[[130,85],[150,85],[150,115],[130,115]]\nG28\n",
+                          "EXCLUDE_OBJECT_DEFINE NAME=halterung_id_1 CENTER=140,100 POLYGON=[[130,85],[150,85],[150,115],[130,115]]\nG28\n" + LAYERED,
     "benchy.gcode": "EXCLUDE_OBJECT_DEFINE NAME=benchy CENTER=110,110 POLYGON=[[80,95],[140,95],[140,125],[80,125]]\n",
     "kalibrierwuerfel.gcode": "; ohne Objektdaten\nG28\nG1 X10\n",
 }
@@ -433,6 +448,20 @@ def main():
         assert page.locator("#temp-chart path.line.s1").count() == 1
         page.hover("#temp-chart", position={"x": 150, "y": 60})
         assert page.is_visible(".chart-tip")
+        # Live-Schichtansicht: Datei wird im Worker zerlegt, Schicht folgt der Dateiposition
+        page.wait_for_function("document.querySelector('#lv-layer').textContent.includes('von 5')", timeout=10000)
+        pos3 = GCODE_OBJECTS["halterung_v3.gcode"].encode().index(b"G1 Z0.60") + 200
+        for ws in h.sockets:
+            ws.send(json.dumps({"jsonrpc": "2.0", "method": "notify_status_update", "params": [{"virtual_sdcard": {"file_position": pos3}}, 1]}))
+        page.wait_for_function("document.querySelector('#lv-layer').textContent.startsWith('Schicht 3 von 5')")
+        assert page.is_hidden("#lv-live")
+        page.locator("[data-widget=layers]").screenshot(path=os.path.join(OUT, "31_schichtansicht.png"))
+        page.fill("#lv-slider", "1")
+        page.dispatch_event("#lv-slider", "input")
+        page.wait_for_selector("#lv-live:not([hidden])")
+        assert page.text_content("#lv-layer").startswith("Schicht 1 von 5")
+        page.click("#lv-live")
+        page.wait_for_function("document.querySelector('#lv-layer').textContent.startsWith('Schicht 3')")
         page.screenshot(path=os.path.join(OUT, "1_uebersicht.png"), full_page=True)
 
         # Vorschaubild des laufenden Drucks + Live-Leiste
