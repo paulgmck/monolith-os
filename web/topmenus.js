@@ -82,7 +82,14 @@ class TopMenus {
     const out = [];
     const wh = App.state.webhooks || {};
     if (wh.state && wh.state !== "ready") {
-      out.push({ lvl: "err", text: `Klipper: ${wh.state_message || wh.state}`, action: ["Firmware neu starten", () => this.klipper("firmware")] });
+      const proto = /protocol|version|mcu.*(mismatch|veraltet)/i.test(wh.state_message || "");
+      out.push({ lvl: "err", text: `Klipper: ${wh.state_message || wh.state}`, action: ["Firmware neu starten", () => this.klipper("firmware")],
+        link: proto && App.can("admin") ? ["Firmware passt nicht? Neu bauen", "settings-firmware"] : null });
+    }
+    const fwOld = window.firmware ? firmware.outdated() : [];
+    if (fwOld.length && App.can("admin")) {
+      out.push({ lvl: "warn", text: `Die Firmware auf ${fwOld.map((m) => m.name === "mcu" ? "dem Drucker-Board" : m.name).join(", ")} ist älter als Klipper (${versionTag(firmware.hostVersion)}).`,
+        link: ["Firmware bauen", "settings-firmware"] });
     }
     for (const f of this.throttle) {
       const t = THROTTLE_TEXT[f];

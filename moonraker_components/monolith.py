@@ -14,6 +14,11 @@
 #   GET  /server/monolith/backups         -> {backups, last_good}     (nur admin)
 #   POST /server/monolith/backups         {action: create|restore, …} (nur admin)
 #   POST /server/monolith/diagnostics     -> {filename, size, data}   (nur admin)
+#   GET  /server/monolith/firmware        -> {presets, state, …}      (nur admin)
+#   POST /server/monolith/firmware        {action: build, preset, config?} (nur admin)
+#        Baut Klipper-Firmware für das Drucker-Board oder einen USB-Sensor aus
+#        ~/klipper; Fortschritt kommt als Websocket-Meldung notify_monolith_firmware,
+#        das Ergebnis liegt zum Herunterladen unter /server/files/monolith_firmware/…
 #
 #   * Sicherungen: Jedes Mal, wenn Klipper erfolgreich startet, wird die
 #     Konfiguration als "letzte funktionierende Version" gesichert.
@@ -61,6 +66,7 @@ ADMIN_ONLY = {
     "/server/history/reset_totals",
     "/server/monolith/backups",
     "/server/monolith/diagnostics",
+    "/server/monolith/firmware",
 }
 FILE_WRITE_ENDPOINTS = {
     "/server/files/upload", "/server/files/delete_file", "/server/files/move",
@@ -118,6 +124,72 @@ def decide(role, path, method, args):
         return None
 
     return "Unbekannte Rolle: %s" % role
+
+
+# ---------------------------------------------------------------------- Firmware
+# Vorlagen für "make menuconfig" – nur die Abweichungen von den Standardwerten,
+# den Rest ergänzt "make olddefconfig". flash: wie die Datei auf das Board kommt.
+FIRMWARE_PRESETS = [
+    {"id": "creality_422", "label": "Creality 4.2.2 / 4.2.7 (Ender 3 V2, V2 Neo, Ender 3 Pro …)",
+     "mcu": "stm32f103", "link": "serial", "output": "klipper.bin", "flash": "sd_unique",
+     "config": ["CONFIG_MACH_STM32=y", "CONFIG_MACH_STM32F103=y",
+                "CONFIG_STM32_FLASH_START_7000=y", "CONFIG_STM32_SERIAL_USART1=y"]},
+    {"id": "creality_f401", "label": "Creality mit STM32F401 (Ender 3 S1, S1 Pro, Ender 3 V3 SE …)",
+     "mcu": "stm32f401", "link": "serial", "output": "klipper.bin", "flash": "sd_unique",
+     "config": ["CONFIG_MACH_STM32=y", "CONFIG_MACH_STM32F401=y",
+                "CONFIG_STM32_FLASH_START_10000=y", "CONFIG_STM32_SERIAL_USART1=y"]},
+    {"id": "skr_mini_e3_v2", "label": "BTT SKR Mini E3 V2", "mcu": "stm32f103", "link": "usb",
+     "output": "klipper.bin", "flash": "sd_firmware",
+     "config": ["CONFIG_MACH_STM32=y", "CONFIG_MACH_STM32F103=y",
+                "CONFIG_STM32_FLASH_START_7000=y", "CONFIG_STM32_USB_PA11_PA12=y"]},
+    {"id": "skr_mini_e3_v3", "label": "BTT SKR Mini E3 V3", "mcu": "stm32g0b1", "link": "usb",
+     "output": "klipper.bin", "flash": "sd_firmware",
+     "config": ["CONFIG_MACH_STM32=y", "CONFIG_MACH_STM32G0B1=y",
+                "CONFIG_STM32_FLASH_START_2000=y", "CONFIG_STM32_USB_PA11_PA12=y"]},
+    {"id": "octopus", "label": "BTT Octopus / Octopus Pro (STM32F446)", "mcu": "stm32f446", "link": "usb",
+     "output": "klipper.bin", "flash": "sd_firmware",
+     "config": ["CONFIG_LOW_LEVEL_OPTIONS=y", "CONFIG_MACH_STM32=y", "CONFIG_MACH_STM32F446=y",
+                "CONFIG_STM32_FLASH_START_8000=y", "CONFIG_STM32_CLOCK_REF_12M=y",
+                "CONFIG_STM32_USB_PA11_PA12=y"]},
+    {"id": "skr_14", "label": "BTT SKR 1.3 / 1.4 (LPC1768)", "mcu": "lpc1768", "link": "usb",
+     "output": "klipper.bin", "flash": "sd_firmware",
+     "config": ["CONFIG_MACH_LPC176X=y", "CONFIG_MACH_LPC1768=y",
+                "CONFIG_LPC_FLASH_START_4000=y", "CONFIG_LPC176X_USB=y"]},
+    {"id": "rp2040_usb", "label": "USB-Beschleunigungssensor / Pico (RP2040)", "mcu": "rp2040", "link": "usb",
+     "output": "klipper.uf2", "flash": "uf2",
+     "config": ["CONFIG_MACH_RPXXXX=y", "CONFIG_MACH_RP2040=y"]},
+]
+KCONFIG_LINE = re.compile(r'^CONFIG_[A-Z0-9_]+=(y|n|-?\d+|0x[0-9a-fA-F]+|"[^"\\$`]*")$')
+
+
+def firmware_preset(pid):
+    return next((p for p in FIRMWARE_PRESETS if p["id"] == pid), None)
+
+
+def kconfig_text(lines):
+    """Prüft eigene Kconfig-Zeilen und gibt den Dateitext zurück."""
+    out = []
+    for raw in lines:
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if not KCONFIG_LINE.match(line):
+            raise ValueError("Ungültige Zeile: %s" % line[:80])
+        out.append(line)
+    if not any(l.startswith("CONFIG_MACH_") for l in out):
+        raise ValueError("Es fehlt die Prozessor-Familie (CONFIG_MACH_…)")
+    return "\n".join(out) + "\n"
+
+
+def firmware_filename(preset, now=None):
+    """Creality-Bootloader flasht nur Dateien mit neuem Namen; BTT will firmware.bin."""
+    flash = preset.get("flash") if preset else "sd_firmware"
+    ext = os.path.splitext(preset.get("output", "klipper.bin"))[1] if preset else ".bin"
+    if flash == "sd_unique":
+        return time.strftime("firmware-%Y%m%d-%H%M%S", time.localtime(now)) + ext
+    if flash == "uf2":
+        return "klipper.uf2"
+    return "firmware" + ext
 
 
 class RoleStore:
@@ -359,6 +431,22 @@ class MonolithComponent:
             self._handle_diagnostics)
         self.server.register_event_handler("server:klippy_ready", self._on_klippy_ready)
 
+        # Firmware bauen
+        self.klipper_path = pathlib.Path(os.path.expanduser(config.get("klipper_path", "~/klipper")))
+        self.fw_dir = data_path / "monolith" / "firmware"
+        self.fw_download = self.fw_dir / "download"
+        self.fw = {"state": "idle", "preset": None, "log": [], "file": None, "size": 0, "time": None}
+        try:
+            self.fw_download.mkdir(parents=True, exist_ok=True)
+            fm = self.server.lookup_component("file_manager")
+            fm.register_directory("monolith_firmware", str(self.fw_download), full_access=False)
+        except Exception:
+            logging.exception("MonolithONE: Firmware-Ordner nicht verfügbar")
+        self.server.register_notification("monolith:monolith_firmware")
+        self.server.register_endpoint(
+            "/server/monolith/firmware", RequestType.GET | RequestType.POST,
+            self._handle_firmware)
+
         self._install_guard(APIDefinition)
         self._install_upload_guard()
         logging.info("MonolithONE: Rollen aktiv (%d Einträge)", len(self.store.roles))
@@ -492,6 +580,92 @@ class MonolithComponent:
         name = "monolith_diagnose_%s.zip" % time.strftime("%Y%m%d-%H%M%S")
         return {"filename": name, "size": len(data),
                 "data": base64.b64encode(data).decode()}
+
+    # ------------------------------------------------------------------ Firmware
+    async def _handle_firmware(self, web_request):
+        if web_request.get_request_type().name == "POST":
+            action = web_request.get_str("action")
+            if action != "build":
+                raise self.server.error("Unbekannte Aktion", 400)
+            if self.fw["state"] == "building":
+                raise self.server.error("Es wird schon gebaut", 409)
+            preset = firmware_preset(web_request.get_str("preset", ""))
+            lines = web_request.get("config", None)
+            if preset is None and not lines:
+                raise self.server.error("Unbekannte Vorlage", 400)
+            try:
+                text = kconfig_text(lines if lines else preset["config"])
+            except ValueError as e:
+                raise self.server.error(str(e), 400)
+            if await self._printing():
+                raise self.server.error("Nicht während eines Drucks – das Bauen bremst den Pi aus.", 409)
+            if not (self.klipper_path / "Makefile").exists():
+                raise self.server.error("Klipper-Quellen nicht gefunden (%s)" % self.klipper_path, 500)
+            pid = preset["id"] if preset else "eigene"
+            self.fw = {"state": "building", "preset": pid, "log": [], "file": None, "size": 0,
+                       "time": time.time(), "custom": bool(lines)}
+            self.server.get_event_loop().create_task(self._fw_build(pid, preset, text))
+            return {"state": "building"}
+        return {"presets": FIRMWARE_PRESETS, "status": self._fw_status()}
+
+    def _fw_status(self):
+        st = dict(self.fw)
+        st["log"] = st["log"][-300:]
+        return st
+
+    async def _printing(self):
+        try:
+            kapis = self.server.lookup_component("klippy_apis")
+            res = await kapis.query_objects({"print_stats": None}, default={})
+            return (res.get("print_stats") or {}).get("state") in ("printing", "paused")
+        except Exception:
+            return False
+
+    def _fw_log(self, line):
+        line = line.rstrip()
+        if not line:
+            return
+        self.fw["log"].append(line)
+        if len(self.fw["log"]) > 2000:
+            del self.fw["log"][:1000]
+        self.server.send_event("monolith:monolith_firmware", {"line": line, "state": self.fw["state"]})
+
+    async def _fw_build(self, pid, preset, text):
+        shell = self.server.lookup_component("shell_command")
+        cfg = self.fw_dir / ("%s.config" % pid)
+        out = self.fw_dir / ("out_%s" % pid)
+        ok = False
+        try:
+            self.fw_dir.mkdir(parents=True, exist_ok=True)
+            cfg.write_text(text)
+            base = "make KCONFIG_CONFIG=%s OUT=%s/" % (cfg, out)
+            jobs = max(1, min(4, os.cpu_count() or 1))
+            steps = [("Aufräumen", base + " clean"),
+                     ("Einstellungen", base + " olddefconfig"),
+                     ("Bauen", "nice -n 10 " + base + " -j%d" % jobs)]
+            for title, cmd in steps:
+                self._fw_log("== %s ==" % title)
+                scmd = shell.build_shell_command(
+                    cmd, callback=lambda b: self._fw_log(b.decode("utf-8", "replace")),
+                    std_err_callback=lambda b: self._fw_log(b.decode("utf-8", "replace")),
+                    cwd=str(self.klipper_path))
+                if not await scmd.run(timeout=1200.0, verbose=True, log_complete=False):
+                    raise RuntimeError("Schritt „%s“ fehlgeschlagen" % title)
+            output = (preset or {}).get("output") or ("klipper.uf2" if (out / "klipper.uf2").exists() else "klipper.bin")
+            src = out / output
+            if not src.exists():
+                raise RuntimeError("Ergebnis %s fehlt" % output)
+            for old in self.fw_download.glob("*"):
+                old.unlink()
+            name = firmware_filename(preset or {"output": output, "flash": "sd_firmware"})
+            shutil.copyfile(src, self.fw_download / name)
+            self.fw.update(file=name, size=src.stat().st_size)
+            ok = True
+        except Exception as e:
+            logging.exception("MonolithONE: Firmware-Bau fehlgeschlagen")
+            self.fw["error"] = str(e)
+        self.fw["state"] = "done" if ok else "error"
+        self._fw_log("== Fertig: %s ==" % self.fw["file"] if ok else "== Fehler: %s ==" % self.fw.get("error"))
 
     def _on_user_deleted(self, user):
         name = user.get("username") if isinstance(user, dict) else None

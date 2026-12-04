@@ -171,6 +171,31 @@ class DiagnosticsTest(unittest.TestCase):
         self.assertNotIn(b"a", out)
 
 
+class FirmwareTest(unittest.TestCase):
+    def test_presets_valid(self):
+        for p in comp.FIRMWARE_PRESETS:
+            self.assertTrue(comp.kconfig_text(p["config"]).startswith("CONFIG_"), p["id"])
+
+    def test_kconfig_rejects_injection(self):
+        for bad in ['CONFIG_X="$(rm -rf ~)"', "CONFIG_X=y; reboot", "rm -rf /", 'CONFIG_X="a`b`"']:
+            with self.assertRaises(ValueError):
+                comp.kconfig_text(["CONFIG_MACH_STM32=y", bad])
+        with self.assertRaises(ValueError):
+            comp.kconfig_text(["CONFIG_STM32_SERIAL_USART1=y"])        # ohne Prozessor-Familie
+        txt = comp.kconfig_text(["# Kommentar", "", "CONFIG_MACH_STM32=y", 'CONFIG_USB_SERIAL_NUMBER="abc"', "CONFIG_X=0x8007000"])
+        self.assertEqual(txt.count("\n"), 3)
+
+    def test_filenames(self):
+        neo = comp.firmware_preset("creality_422")
+        self.assertRegex(comp.firmware_filename(neo, now=0), r"^firmware-\d{8}-\d{6}\.bin$")
+        self.assertEqual(comp.firmware_filename(comp.firmware_preset("skr_mini_e3_v3")), "firmware.bin")
+        self.assertEqual(comp.firmware_filename(comp.firmware_preset("rp2040_usb")), "klipper.uf2")
+
+    def test_admin_only(self):
+        self.assertIsNotNone(comp.decide("bediener", "/server/monolith/firmware", "POST", {}))
+        self.assertIsNotNone(comp.decide("zuschauer", "/server/monolith/firmware", "GET", {}))
+
+
 class GuardTest(unittest.TestCase):
     """Prüft das Einhängen in APIDefinition.request mit einer Attrappe."""
     def test_guard_blocks_and_passes(self):

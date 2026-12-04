@@ -408,6 +408,7 @@ async function initKlippy() {
     loadTempHistory();
     printCtl.refresh();
     topMenus.refresh();
+    firmware.refreshMcus();
     if (!$("#tab-calib").hidden) meshPlan.refresh();
   } catch (e) {
     if (!isAuthError(e)) setTimeout(initKlippy, 2000);
@@ -447,6 +448,7 @@ function onNotify(method, params) {
     case "notify_webcams_changed": loadWebcams(); break;
     case "notify_service_state_changed": if (admin) admin.onServiceState(params[0]); break;
     case "notify_cpu_throttled": topMenus.onThrottle(params[0]); break;
+    case "notify_monolith_firmware": firmware.onEvent(params[0]); break;
     case "notify_update_response": if (admin) admin.onUpdateResponse(params[0]); break;
     case "notify_update_refreshed": if (admin && params[0]) admin.renderUpdates(params[0]); break;
     case "notify_user_logged_out": if (params[0] && params[0].username === App.username) { saveTokens(null, null); App.api.reconnect(); } break;
@@ -1012,7 +1014,7 @@ const SIDENAV = {
   settings: { groups: [
     { title: "Drucker", items: [["startseq", "Startablauf"], ["config", "Konfiguration"], ["device", "Gerätedaten"], ["cams", "Kamera"], ["setup", "Einrichtungsassistent"]] },
     { title: "Benutzer & Zugang", items: [["users", "Benutzer"], ["slicer", "Slicer-Verbindung"], ["notify", "Benachrichtigungen"]] },
-    { title: "System", items: [["updates", "Updates"], ["backups", "Sicherungen"], ["services", "Dienste"], ["diag", "Diagnose"]] },
+    { title: "System", items: [["updates", "Updates"], ["backups", "Sicherungen"], ["services", "Dienste"], ["firmware", "Firmware"], ["diag", "Diagnose"]] },
   ] },
 };
 const lastSub = { calib: "zoffset", settings: "startseq" };
@@ -1051,6 +1053,7 @@ function showTab(name) {
     if (sub === "updates") admin.refreshUpdates(false);
     if (sub === "backups") admin.loadBackups();
     if (sub === "services") admin.loadServices();
+    if (sub === "firmware") firmware.load();
   }
   updateCameraStream();
   if (chart) chart.render();
@@ -1327,6 +1330,7 @@ wizard = new SetupWizard();
 calib = new Calibration();
 meshPlan = new MeshPlan();
 printCtl = new PrintControls();
+window.firmware = new Firmware();
 window.topMenus = new TopMenus();
 admin = new AdminTools();
 layout = new LayoutManager();

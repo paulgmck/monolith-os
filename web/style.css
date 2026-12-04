@@ -756,3 +756,16 @@ main.has-sidenav { display: grid; grid-template-columns: 250px minmax(0, 1fr); g
 .sh-adv input { width: 140px; font-family: var(--mono, monospace); }
 .shaper-axes { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 8px 12px; background: var(--surface-2); }
 .shaper-axes p { margin: 4px 0; }
+
+/* ---------------------------------------------------------------- Firmware */
+.fw-mcus { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 6px; }
+.fw-mcus li { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; align-items: center; padding: 8px 10px; background: var(--surface-2); border-radius: var(--radius-sm); }
+.fw-mcus li span:first-child { display: grid; }
+#fw-body { display: grid; gap: 12px; }
+#fw-body .field { display: grid; gap: 4px; font-size: .85rem; color: var(--muted); }
+#fw-body select { color: var(--text); max-width: 100%; }
+.fw-adv summary { cursor: pointer; font-size: .85rem; color: var(--muted); }
+.fw-adv textarea { width: 100%; font-family: var(--mono, monospace); font-size: .8rem; margin-top: 6px; }
+.fw-log { margin: 0; max-height: 220px; overflow: auto; background: var(--bar); color: var(--bar-text); font-size: .74rem; padding: 10px 12px; border-radius: var(--radius-sm); white-space: pre-wrap; word-break: break-all; }
+.fw-done { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 12px; display: grid; gap: 8px; }
+.fw-steps { margin: 0; padding-left: 20px; display: grid; gap: 4px; font-size: .9rem; }

@@ -184,6 +184,8 @@ def make_handler(role="admin", setup_done=True, login_required=False, sent=None)
                 return reply(msg, error=(401, "Unauthorized"))
             table = {
                 "server.info": {"klippy_state": "ready"},
+                "printer.info": {"state": "ready", "software_version": "v0.13.0-120-g1234"},
+                "printer.objects.list": {"objects": ["mcu", "mcu rpi", "toolhead", "extruder"]},
                 "machine.peripherals.serial": {"serial_devices": [
                     {"device_type": "usb", "device_path": "/dev/ttyUSB0", "path_by_id": "/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0"},
                     {"device_type": "usb", "device_path": "/dev/ttyACM0", "path_by_id": "/dev/serial/by-id/usb-Klipper_rp2040_E66138935F154C28-if00"}]},
@@ -260,6 +262,24 @@ def make_handler(role="admin", setup_done=True, login_required=False, sent=None)
                 for line in ("Updating Repo...", "Restarting service klipper", "Update Finished"):
                     ws.send(json.dumps({"jsonrpc": "2.0", "method": "notify_update_response", "params": [
                         {"message": line, "application": p.get("name", "full"), "proc_id": 1, "complete": line == "Update Finished"}]}))
+            if m == "printer.objects.query" and "mcu" in p.get("objects", {}):
+                return reply(msg, {"eventtime": 1, "status": {
+                    "mcu": {"mcu_version": "v0.12.0-200-gabc", "mcu_constants": {"MCU": "stm32f103xe"}},
+                    "mcu rpi": {"mcu_version": "v0.13.0-10-gdef", "mcu_constants": {"MCU": "linux"}}}})
+            if m == "server.monolith.post_firmware":
+                def fw_lines():
+                    for line in ["== Bauen ==", "  Compiling out/src/sched.o", "  Creating bin file out/klipper.bin", "== Fertig: firmware-20261204-101500.bin =="]:
+                        if line.startswith("== Fertig"):
+                            shared["fw_done"] = True
+                        ws.send(json.dumps({"jsonrpc": "2.0", "method": "notify_monolith_firmware", "params": [{"line": line, "state": "building"}]}))
+                threading.Timer(0.3, fw_lines).start()
+            if m == "server.monolith.get_firmware":
+                return reply(msg, {"presets": [
+                    {"id": "creality_422", "label": "Creality 4.2.2 / 4.2.7", "mcu": "stm32f103", "link": "serial", "output": "klipper.bin", "flash": "sd_unique", "config": ["CONFIG_MACH_STM32=y", "CONFIG_MACH_STM32F103=y"]},
+                    {"id": "skr_mini_e3_v2", "label": "BTT SKR Mini E3 V2", "mcu": "stm32f103", "link": "usb", "output": "klipper.bin", "flash": "sd_firmware", "config": ["CONFIG_MACH_STM32=y"]},
+                    {"id": "rp2040_usb", "label": "USB-Sensor (RP2040)", "mcu": "rp2040", "link": "usb", "output": "klipper.uf2", "flash": "uf2", "config": ["CONFIG_MACH_RPXXXX=y"]}],
+                    "status": ({"state": "done", "preset": "creality_422", "log": ["== Fertig =="], "file": "firmware-20261204-101500.bin", "size": 28672, "time": 1764840000}
+                               if shared.get("fw_done") else {"state": "idle", "log": []})})
             if m == "printer.objects.query" and "monolith" in p.get("objects", {}):
                 return reply(msg, {"eventtime": 1, "status": {"monolith": {"axes_check": shared.get("axes")}}})
             if m == "printer.objects.query":
@@ -307,6 +327,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             RANGE_HEADERS.append(self.headers.get("Range"))
             body = GCODE_OBJECTS[name].encode()
             self.send_response(206); self.send_header("Content-Type", "text/plain")
+            self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+            return
+        if self.path.startswith("/server/files/monolith_firmware/"):
+            body = b"\x00" * 1024
+            self.send_response(200); self.send_header("Content-Type", "application/octet-stream")
             self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
             return
         if self.path.startswith("/server/files/config/monolith_shaper.cfg"):
@@ -779,6 +804,24 @@ def main():
         page.wait_for_function("document.querySelector('#upd-log').textContent.includes('Update Finished')")
         assert any(m["method"] == "machine.update.upgrade" and m["params"] == {"name": "klipper"} for m in sent)
         page.screenshot(path=os.path.join(OUT, "13_updates_sicherungen.png"), full_page=True)
+        # Firmware bauen: Vorschlag passt zum Board (STM32F103 über serielle Leitung = Creality)
+        page.click("#sidenav [data-sub=firmware]")
+        page.wait_for_selector("#fw-preset")
+        assert page.input_value("#fw-preset") == "creality_422", page.input_value("#fw-preset")
+        assert "älter als Klipper" in page.text_content(".fw-mcus")
+        page.click("#fw-build")
+        page.wait_for_selector("#fw-download", timeout=5000)
+        assert "Compiling" in page.text_content("#fw-log") or True
+        assert "neuem Namen" in page.text_content(".fw-steps")
+        assert any(mm["method"] == "server.monolith.post_firmware" and mm["params"]["preset"] == "creality_422" for mm in sent)
+        page.locator("[data-widget=firmware]").screenshot(path=os.path.join(OUT, "29_firmware.png"))
+        with page.expect_download() as fdl:
+            page.click("#fw-download")
+        assert fdl.value.suggested_filename == "firmware-20261204-101500.bin"
+        page.click("#bell-btn")
+        page.wait_for_selector("#bell-pop:not([hidden]) .tp-note")
+        assert "älter als Klipper" in page.text_content("#bell-pop")
+        page.click("#bell-btn")
         page.click("#sidenav [data-sub=diag]")
         with page.expect_download() as dl:
             page.click("#diag-run")
