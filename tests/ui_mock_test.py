@@ -150,6 +150,7 @@ def make_handler(role="admin", setup_done=True, login_required=False, sent=None)
     sent = sent if sent is not None else []
     state = {"authed": not login_required}
     sockets = []
+    shared = {}
 
     def handle(ws):
         sockets.append(ws)
@@ -180,6 +181,7 @@ def make_handler(role="admin", setup_done=True, login_required=False, sent=None)
                 return reply(msg, error=(401, "Unauthorized"))
             table = {
                 "server.info": {"klippy_state": "ready"},
+                "machine.proc_stats": {"throttled_state": shared.get("throttled", {"bits": 0, "flags": []})},
                 "server.monolith.get_roles": {"me": {"username": "anna", "role": role},
                                               "roles": {"anna": "admin", "ben": "bediener", "clara": "zuschauer"}},
                 "access.get_user": {"username": "anna"},
@@ -271,6 +273,7 @@ def make_handler(role="admin", setup_done=True, login_required=False, sent=None)
             reply(msg, table.get(m, "ok"))
         ws.on_message(on_message)
     handle.sockets = sockets
+    handle.shared = shared
     return handle, sent
 
 
@@ -373,7 +376,6 @@ def main():
 
         # Vorschaubild des laufenden Drucks + Live-Leiste
         page.wait_for_selector("#print-thumb:not([hidden]) img[src^='blob:']")
-        assert "210° / 210°" in page.text_content("#strip-ext")
         # Dateien mit Vorschaubildern
         page.click("[data-tab=files]")
         page.wait_for_selector("#files .file-card img[src^='blob:']")
@@ -435,21 +437,23 @@ def main():
         page.screenshot(path=os.path.join(OUT, "3_spulen.png"), full_page=True)
 
         page.click("[data-tab=settings]")
-        page.wait_for_selector("#settings-subtabs:not([hidden]) [data-sub=printer].active")
-        page.screenshot(path=os.path.join(OUT, "4a_admin_drucker.png"), full_page=True)
-        page.click("#settings-subtabs [data-sub=access]")
-        assert page.url.endswith("#settings-access")
+        page.wait_for_selector("#sidenav:not([hidden]) [data-sub=startseq].active")
+        assert page.locator("#sidenav .sn-title").count() == 3
+        assert page.is_visible("[data-widget=startseq]") and not page.is_visible("[data-widget=config]")
+        page.screenshot(path=os.path.join(OUT, "4a_einstellungen_menue.png"), full_page=True)
+        page.click("#sidenav [data-sub=users]")
+        assert page.url.endswith("#settings-users")
         page.wait_for_selector("#users li >> text=ben")
-        assert page.input_value("#notify-topic") == "monolith-werkstatt-7f3k"
         page.select_option("#users li:nth-child(2) select", "zuschauer")
         page.wait_for_timeout(200)
         assert any(m["method"] == "server.monolith.post_roles" and m["params"] == {"username": "ben", "role": "zuschauer"} for m in sent)
+        page.click("#sidenav [data-sub=notify]")
+        page.wait_for_function("document.querySelector('#notify-topic').value === 'monolith-werkstatt-7f3k'")
         page.click("#notify-form button[type=submit]")
         page.wait_for_timeout(200)
         nm = [m for m in sent if m["method"] == "server.monolith.post_notifications"]
         assert nm and nm[-1]["params"]["url"] == "ntfy://monolith-werkstatt-7f3k", nm
-        page.screenshot(path=os.path.join(OUT, "4b_admin_zugang.png"), full_page=True)
-        page.click("#settings-subtabs [data-sub=printer]")
+        page.click("#sidenav [data-sub=startseq]")
         # Startablauf
         page.wait_for_function("document.querySelector('#ss-purge-len').value === '180'")
         assert page.is_checked("input[name=ss-purge][value=left]")
@@ -478,6 +482,7 @@ def main():
         page.locator("[data-widget=startseq]").screenshot(path=os.path.join(OUT, "24_startablauf.png"))
         for ws in h.sockets:
             ws.send(json.dumps({"jsonrpc": "2.0", "method": "notify_status_update", "params": [{"print_stats": {"state": "printing"}}, 1]}))
+        page.click("#sidenav [data-sub=device]")
         page.fill("#dev-serial", "MONO1-000077")
         page.fill("#dev-maker", "Monolith GmbH")
         page.click("#device-form button[type=submit]")
@@ -486,7 +491,7 @@ def main():
         assert any(m["method"] == "server.database.post_item" and m["params"].get("key") == "settings"
                    and m["params"]["value"].get("device", {}).get("maker") == "Monolith GmbH" for m in sent)
         # Dienste: Status und Neustart einzeln
-        page.click("#settings-subtabs [data-sub=system]")
+        page.click("#sidenav [data-sub=services]")
         page.wait_for_selector("#svc-list li[data-svc=crowsnest]")
         assert page.locator("#svc-list li").count() == 4
         assert page.text_content("#svc-list li[data-svc=klipper]").count("Klipper") >= 1
@@ -495,13 +500,14 @@ def main():
         page.click("#svc-list li[data-svc=crowsnest] [data-svc-do=restart]")
         page.wait_for_timeout(200)
         assert any(m["method"] == "machine.services.restart" and m["params"] == {"service": "crowsnest"} for m in sent)
+        h.shared["throttled"] = {"bits": 327680, "flags": ["Previously Under-Volted", "Previously Throttled"]}
         for ws in h.sockets:
             ws.send(json.dumps({"jsonrpc": "2.0", "method": "notify_service_state_changed",
                                 "params": [{"crowsnest": {"active_state": "active", "sub_state": "running"}}]}))
         page.wait_for_function("document.querySelector('#svc-list li[data-svc=crowsnest]').textContent.includes('läuft')")
         page.locator("[data-widget=services]").screenshot(path=os.path.join(OUT, "19_dienste.png"))
         # Slicer-Verbindung: API-Schlüssel verborgen, anzeigen, neu erzeugen
-        page.click("#settings-subtabs [data-sub=access]")
+        page.click("#sidenav [data-sub=slicer]")
         page.wait_for_function("document.querySelector('#slicer-key').textContent.includes('•')")
         assert page.text_content("#slicer-url") == "http://monolith.local"     # localhost -> Name im Netzwerk
         assert "•" in page.text_content("#slicer-key")
@@ -511,6 +517,29 @@ def main():
         page.click("#slicer-new")
         page.wait_for_function("document.querySelector('#slicer-key').textContent.startsWith('ffff')")
         page.locator("[data-widget=slicer]").screenshot(path=os.path.join(OUT, "20_slicer.png"))
+        # Kopfleiste: Ein/Aus-Menü und Glocke
+        page.click("#power-btn")
+        page.wait_for_selector("#power-pop:not([hidden]) [data-svc=crowsnest]")
+        assert page.locator("#power-pop [data-svc=moonraker] [data-s=stop]").count() == 0
+        page.click("#power-pop [data-svc=Spoolman] [data-s=restart]")
+        page.wait_for_timeout(200)
+        assert any(m["method"] == "machine.services.restart" and m["params"] == {"service": "Spoolman"} for m in sent)
+        page.screenshot(path=os.path.join(OUT, "26_ein_aus_menue.png"), clip={"x": 760, "y": 0, "width": 520, "height": 620})
+        page.once("dialog", lambda d: d.accept())   # es läuft ein Druck -> Rückfrage
+        page.click("#power-pop [data-k=firmware]")
+        page.wait_for_timeout(200)
+        assert any(m["method"] == "printer.firmware_restart" for m in sent)
+        for ws in h.sockets:
+            ws.send(json.dumps({"jsonrpc": "2.0", "method": "notify_service_state_changed", "params": [{"crowsnest": {"active_state": "failed", "sub_state": "failed"}}]}))
+            ws.send(json.dumps({"jsonrpc": "2.0", "method": "notify_cpu_throttled", "params": [{"bits": 327680, "flags": ["Previously Under-Volted", "Previously Throttled"]}]}))
+        page.wait_for_selector("#bell-count:not([hidden])")
+        page.click("#bell-btn")
+        page.wait_for_selector("#bell-pop:not([hidden]) .tp-note")
+        txt = page.text_content("#bell-pop")
+        assert "Unterspannung" in txt and "Kamera hat einen Fehler" in txt, txt
+        page.screenshot(path=os.path.join(OUT, "27_hinweise.png"), clip={"x": 760, "y": 0, "width": 520, "height": 520})
+        page.click("#bell-pop [data-go=settings-services]")
+        page.wait_for_selector("#sidenav [data-sub=services].active")
         page.screenshot(path=os.path.join(OUT, "4_einstellungen.png"), full_page=True)
         assert not errors, errors
 
@@ -591,6 +620,9 @@ def main():
         page.goto(url)
         page.wait_for_function("document.querySelector('#print-file').textContent.includes('halterung')")
         page.click("[data-tab=calib]")
+        page.wait_for_selector("#sidenav [data-sub=zoffset].active")
+        assert page.locator("#sidenav .sn-num").count() == 6
+        page.click("#sidenav [data-sub=shaper]")
         page.wait_for_selector("text=MZV · 47,2 Hz")
         assert page.is_disabled("#shaper-run")          # während eines Drucks gesperrt
         for ws in h.sockets:
@@ -615,6 +647,7 @@ def main():
         assert "MONOLITH_SET_ACCEL ACCEL=4200" in scripts and "SAVE_CONFIG" in scripts, scripts
 
         # Pressure Advance – Druck nur, wenn nichts läuft: Status auf "standby"
+        page.click("#sidenav [data-sub=pa]")
         page.click("#pa-print")
         page.wait_for_selector("[data-pa-step='2']:not([hidden])")
         assert UPLOADS and "SET_PRESSURE_ADVANCE ADVANCE=0.55" in UPLOADS[-1] and "PRINT_START BED=60 EXTRUDER=210 MATERIAL=PLA" in UPLOADS[-1]
@@ -635,6 +668,7 @@ def main():
 
         # 6) Bettnetz-Karte
         page.click("[data-tab=calib]")
+        page.click("#sidenav [data-sub=mesh]")
         page.wait_for_selector("#mesh-map .mesh-cell")
         assert page.locator("#mesh-map .mesh-cell").count() == 25
         assert page.locator("#mesh-advice li").count() == 4
@@ -642,7 +676,9 @@ def main():
         page.hover("#mesh-map .mesh-cell >> nth=0")
         page.screenshot(path=os.path.join(OUT, "12_bettnetz.png"), clip={"x": 0, "y": 0, "width": 1280, "height": 700})
 
+        page.screenshot(path=os.path.join(OUT, "12a_kalibrierung_menue.png"), full_page=True)
         # 6b) Adaptives Netz: Vorschau aus der neuesten Datei (2 Objekte), Modus speichern
+        page.click("#sidenav [data-sub=mesh-plan]")
         page.wait_for_function("document.querySelector('#plan-summary').textContent.includes('2 Objekte')")
         assert page.locator("#plan-map .plan-object").count() == 2
         assert page.locator("#plan-map .plan-point").count() == 9, page.locator("#plan-map .plan-point").count()   # 3x3 statt 5x5
@@ -665,6 +701,7 @@ def main():
 
         # 7) Verwaltung: Konfiguration, Sicherungen, Updates, Diagnose
         page.click("[data-tab=settings]")
+        page.click("#sidenav [data-sub=config]")
         page.wait_for_function("document.querySelector('#cfg-text').value.includes('kinematics')")
         opts = page.eval_on_selector_all("#cfg-file option", "els => els.map(e => e.value)")
         assert opts[0] == "printer.cfg" and "printer.cfg.bak-20261130" not in opts, opts
@@ -681,18 +718,19 @@ def main():
         page.wait_for_selector("#cfg-ro:not([hidden])")
         assert page.is_disabled("#cfg-save")
         page.select_option("#cfg-file", "printer.cfg")
-        page.click("#settings-subtabs [data-sub=updates]")
+        page.click("#sidenav [data-sub=backups]")
+        page.wait_for_function("document.querySelectorAll('#backups li').length === 2")
+        page.click("#sidenav [data-sub=updates]")
         page.wait_for_selector("#updates li >> text=Update verfügbar")
-        assert page.locator("#backups li").count() == 2
         page.click("#updates li:has-text('Klipper') button")
         page.wait_for_function("document.querySelector('#upd-log').textContent.includes('Update Finished')")
         assert any(m["method"] == "machine.update.upgrade" and m["params"] == {"name": "klipper"} for m in sent)
         page.screenshot(path=os.path.join(OUT, "13_updates_sicherungen.png"), full_page=True)
-        page.click("#settings-subtabs [data-sub=system]")
+        page.click("#sidenav [data-sub=diag]")
         with page.expect_download() as dl:
             page.click("#diag-run")
         assert dl.value.suggested_filename == "monolith_diagnose_test.zip"
-        page.click("#settings-subtabs [data-sub=printer]")
+        page.click("#sidenav [data-sub=config]")
         page.wait_for_timeout(400)
         page.screenshot(path=os.path.join(OUT, "13_verwaltung.png"), full_page=True)
         assert not errors, errors
@@ -802,6 +840,7 @@ def main():
         page.locator("[data-widget=materials]").screenshot(path=os.path.join(OUT, "17_materialprofile.png"))
         # Z-Offset kalibrieren
         page.click("[data-tab=calib]")
+        page.click("#sidenav [data-sub=zoffset]")
         page.wait_for_selector("[data-widget=zoffset] #zc-current >> text=1,3")
         page.uncheck("#zc-heat")
         page.click("#zc-start")
@@ -826,6 +865,7 @@ def main():
         for ws in h.sockets:
             ws.send(json.dumps({"jsonrpc": "2.0", "method": "notify_status_update", "params": [{"configfile": {"save_config_pending": False}}, 1]}))
         # Erste Schicht
+        page.click("#sidenav [data-sub=first-layer]")
         page.wait_for_selector("[data-widget=first-layer] [data-babystep] [data-zsave]:not([hidden])")
         assert not page.is_disabled("[data-widget=first-layer] [data-zsave]")
         page.click("[data-widget=first-layer] [data-zsave]")

@@ -75,7 +75,7 @@ class LayoutManager {
     return DEVICES.slice().reverse().find((d) => w >= d.min).id;
   }
   dev(id) { return DEVICES.find((d) => d.id === id); }
-  tabs() { return [...document.querySelectorAll(".tab")]; }
+  tabs() { return [...document.querySelectorAll(".tab:not([data-sidenav])")]; }
   widgetsOf(tabEl) { return [...tabEl.querySelectorAll(":scope > .widget")]; }
   tabName(tabEl) { return tabEl.id.replace("tab-", ""); }
   title(tabEl, id) { const w = tabEl.querySelector(`:scope > [data-widget="${id}"]`); return (w && w.dataset.title) || id; }
@@ -195,7 +195,7 @@ class LayoutManager {
 
   // ---------------------------------------------------------------- Dialog „Oberfläche anpassen“
   open() {
-    this.tabEl = document.querySelector(".tab:not([hidden])");
+    this.tabEl = document.querySelector(".tab:not([hidden]):not([data-sidenav])");
     if (!this.tabEl) return;
     this.editDevice = this.device;
     let dlg = document.querySelector("#layout-dialog");

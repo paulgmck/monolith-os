@@ -407,6 +407,7 @@ async function initKlippy() {
     loadFiles();
     loadTempHistory();
     printCtl.refresh();
+    topMenus.refresh();
     if (!$("#tab-calib").hidden) meshPlan.refresh();
   } catch (e) {
     if (!isAuthError(e)) setTimeout(initKlippy, 2000);
@@ -445,6 +446,7 @@ function onNotify(method, params) {
     case "notify_spoolman_status_changed": loadSpools(); break;
     case "notify_webcams_changed": loadWebcams(); break;
     case "notify_service_state_changed": if (admin) admin.onServiceState(params[0]); break;
+    case "notify_cpu_throttled": topMenus.onThrottle(params[0]); break;
     case "notify_update_response": if (admin) admin.onUpdateResponse(params[0]); break;
     case "notify_update_refreshed": if (admin && params[0]) admin.renderUpdates(params[0]); break;
     case "notify_user_logged_out": if (params[0] && params[0].username === App.username) { saveTokens(null, null); App.api.reconnect(); } break;
@@ -505,15 +507,7 @@ function render() {
     const st = { not_run: "noch nicht ausgeführt", passed: "bestanden ✓", failed: "FEHLGESCHLAGEN ✗" };
     $("#selftest").textContent = "Selbsttest: " + (st[m.selftest_state] || m.selftest_state);
   }
-  // Live-Leiste oben
-  const sp = $("#strip-state"); sp.textContent = label; sp.className = "pill " + cls;
-  const e = s.extruder, b = s.heater_bed;
-  if (e) $("#strip-ext").textContent = `${Math.round(e.temperature ?? 0)}° / ${Math.round(e.target || 0)}°`;
-  if (b) $("#strip-bed").textContent = `${Math.round(b.temperature ?? 0)}° / ${Math.round(b.target || 0)}°`;
   const active = ps.state === "printing" || ps.state === "paused";
-  $("#strip-progress-wrap").hidden = !active;
-  $("#strip-bar").style.width = (progress * 100).toFixed(1) + "%";
-  $("#strip-progress").textContent = Math.round(progress * 100) + " %";
   updatePrintThumb(active ? ps.filename : null);
 
   const busy = ps.state === "printing" || ps.state === "paused";
@@ -527,6 +521,12 @@ function render() {
   if (calib) calib.renderStatus();
   if (meshPlan) meshPlan.renderStatus();
   if (printCtl) printCtl.renderStatus();
+  if (window.topMenus) topMenus.render();
+  const curMain = Object.keys(SIDENAV).find((m) => !$("#tab-" + m).hidden);
+  if (curMain && !App.scrolling) {
+    const key = curMain + lastSub[curMain] + JSON.stringify(sidenavStatus(curMain));
+    if (key !== sidenavKey) renderSidenav(curMain, lastSub[curMain]);
+  }
   if (admin) admin.renderMesh();
   if (ps.state && lastPrintState && ps.state !== lastPrintState) onPrintStateChange(lastPrintState, ps.state, ps.filename);
   if (ps.state) lastPrintState = ps.state;
@@ -1004,46 +1004,138 @@ async function loadNotifications() {
 // =================================================================== Bedienelemente
 const TAB_TITLE = { overview: "Übersicht", files: "Dateien", history: "Verlauf", spools: "Spulen",
                     calib: "Kalibrierung", settings: "Einstellungen" };
-const SETTINGS_SUBS = ["printer", "access", "updates", "system"];
-let lastSettingsSub = "printer";
+/* Seiten mit Menü links: je Punkt genau ein Widget */
+const SIDENAV = {
+  calib: { numbered: true, groups: [{ items: [
+    ["zoffset", "Z-Offset"], ["first-layer", "Erste Schicht"], ["mesh", "Bettnetz"],
+    ["mesh-plan", "Netz vor dem Druck"], ["pa", "Pressure Advance"], ["shaper", "Input Shaper"]] }] },
+  settings: { groups: [
+    { title: "Drucker", items: [["startseq", "Startablauf"], ["config", "Konfiguration"], ["device", "Gerätedaten"], ["cams", "Kamera"], ["setup", "Einrichtungsassistent"]] },
+    { title: "Benutzer & Zugang", items: [["users", "Benutzer"], ["slicer", "Slicer-Verbindung"], ["notify", "Benachrichtigungen"]] },
+    { title: "System", items: [["updates", "Updates"], ["backups", "Sicherungen"], ["services", "Dienste"], ["diag", "Diagnose"]] },
+  ] },
+};
+const lastSub = { calib: "zoffset", settings: "startseq" };
+const subItems = (main) => SIDENAV[main].groups.flatMap((g) => g.items);
 
 function showTab(name) {
-  // Admin hat Unterseiten: settings-printer, settings-access, …
-  let [main, sub] = name.split("-");
-  if (main === "settings") {
-    sub = SETTINGS_SUBS.includes(sub) ? sub : lastSettingsSub;
-    lastSettingsSub = sub;
-    name = "settings-" + sub;
+  // Unterseiten: calib-mesh, settings-updates, … (Widget-Namen können selbst "-" enthalten)
+  const cut = name.indexOf("-");
+  let main = cut > 0 ? name.slice(0, cut) : name;
+  let sub = cut > 0 ? name.slice(cut + 1) : "";
+  if (main === "settings" && ["printer", "access", "system"].includes(sub)) sub = "";   // alte Adressen
+  if (SIDENAV[main]) {
+    if (!subItems(main).some(([id]) => id === sub)) sub = lastSub[main];
+    lastSub[main] = sub;
+    name = main + "-" + sub;
   }
   const btn = document.querySelector(`.tabs button[data-tab="${main}"]`);
-  if (!btn || btn.hidden) { main = "overview"; name = "overview"; }
+  if (!btn || btn.hidden) { main = "overview"; name = "overview"; sub = ""; }
   $("#page-title").textContent = TAB_TITLE[main] || "";
   $$(".tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === main));
-  $$(".tab").forEach((t) => (t.hidden = t.id !== "tab-" + name));
-  const subnav = $("#settings-subtabs");
-  subnav.hidden = main !== "settings";
-  subnav.querySelectorAll("[data-sub]").forEach((b) => {
-    const on = main === "settings" && b.dataset.sub === lastSettingsSub;
-    b.classList.toggle("active", on);
-    b.setAttribute("aria-current", on ? "page" : "false");
-  });
+  $$(".tab").forEach((t) => (t.hidden = t.id !== "tab-" + main));
+  $("#layout-edit").hidden = !!SIDENAV[main];
+  renderSidenav(main, sub);
   if (main === "history") loadHistory();
   if (main === "spools") loadSpools();
-  if (main === "calib") { calib.refresh().then(() => { admin._meshKey = null; admin.renderMesh(); }); meshPlan.refresh(); }
+  if (main === "calib") {
+    if (["mesh", "pa", "shaper"].includes(sub)) calib.refresh().then(() => { admin._meshKey = null; admin.renderMesh(); });
+    if (sub === "mesh-plan") meshPlan.refresh();
+  }
   if (main === "settings" && App.can("admin")) {
-    if (sub === "printer") { admin.loadFiles(); printCtl.loadStart(); }
-    if (sub === "access") { loadUsers(); loadNotifications(); admin.loadSlicer(); }
-    if (sub === "updates") { admin.refreshUpdates(false); admin.loadBackups(); }
-    if (sub === "system") admin.loadServices();
+    if (sub === "config") admin.loadFiles();
+    if (sub === "startseq") printCtl.loadStart();
+    if (sub === "users") loadUsers();
+    if (sub === "notify") loadNotifications();
+    if (sub === "slicer") admin.loadSlicer();
+    if (sub === "updates") admin.refreshUpdates(false);
+    if (sub === "backups") admin.loadBackups();
+    if (sub === "services") admin.loadServices();
   }
   updateCameraStream();
   if (chart) chart.render();
+  window.dispatchEvent(new Event("monolith-layout"));
   try { history.replaceState(null, "", "#" + name); } catch (e) { /* egal */ }
+}
+
+/** Menü links zeichnen und nur das gewählte Widget zeigen */
+function renderSidenav(main, sub) {
+  const nav = $("#sidenav");
+  const cfg = SIDENAV[main];
+  document.querySelector("main").classList.toggle("has-sidenav", !!cfg);
+  nav.hidden = !cfg;
+  if (!cfg) return;
+  const tab = $("#tab-" + main);
+  tab.querySelectorAll(":scope > .widget").forEach((w) => w.classList.toggle("sub-hidden", w.dataset.widget !== sub));
+  const st = sidenavStatus(main);
+  let n = 0;
+  nav.innerHTML = cfg.groups.map((g) => `
+    <div class="sn-group">
+      ${g.title ? `<p class="sn-title">${escapeHtml(g.title)}</p>` : ""}
+      ${g.items.filter(([id]) => { const w = tab.querySelector(`[data-widget="${id}"]`); return w && (!w.dataset.need || App.can(w.dataset.need)); })
+        .map(([id, label]) => {
+          n++;
+          const s = st[id] || {};
+          const mark = cfg.numbered ? `<span class="sn-num ${s.state || ""}">${s.state === "ok" ? "✓" : n}</span>` : "";
+          const badge = !cfg.numbered && s.text ? `<span class="sn-badge ${s.state || ""}">${escapeHtml(s.text)}</span>` : "";
+          return `<a href="#${main}-${id}" data-sub="${id}" class="${id === sub ? "active" : ""}" ${id === sub ? 'aria-current="page"' : ""}>
+            ${mark}<span class="sn-label">${escapeHtml(label)}${cfg.numbered && s.text ? `<small class="${s.state || ""}">${escapeHtml(s.text)}</small>` : ""}</span>${badge}</a>`;
+        }).join("")}
+    </div>`).join("") + (main === "settings" ? `<p class="sn-foot muted small">monolithOS ${escapeHtml(App.version || "")}</p>` : "");
+  nav.querySelectorAll("[data-sub]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); showTab(main + "-" + a.dataset.sub); }));
+  // "Weiter mit" unter dem Kalibrier-Schritt
+  let next = tab.querySelector(":scope > .sub-next");
+  if (main === "calib") {
+    const items = subItems("calib"), i = items.findIndex(([id]) => id === sub);
+    if (!next) { next = document.createElement("div"); next.className = "sub-next"; tab.appendChild(next); }
+    const nx = items[i + 1];
+    next.hidden = !nx;
+    if (nx) {
+      next.innerHTML = `<span>Weiter mit: <b>${escapeHtml(nx[1])}</b></span><a class="btn btn-small" href="#calib-${nx[0]}">Öffnen</a>`;
+      next.querySelector("a").onclick = (e) => { e.preventDefault(); showTab("calib-" + nx[0]); };
+    }
+  }
+  sidenavKey = main + sub + JSON.stringify(st);
+}
+let sidenavKey = "";
+
+/** Kurzer Stand je Punkt (Kalibrierung) bzw. Hinweise (Einstellungen) */
+function sidenavStatus(main) {
+  const s = App.state, out = {};
+  const v = (s.save_variables || {}).variables || {};
+  if (main === "calib") {
+    const cfgS = (printCtl && printCtl.cfg) || {};
+    const probe = cfgS.bltouch || cfgS.probe;
+    if (probe && probe.z_offset != null) out.zoffset = { text: `${String(+(+probe.z_offset).toFixed(3)).replace(".", ",")} mm`, state: "ok" };
+    out["first-layer"] = { text: "Testdruck & Feinjustage" };
+    const bm = s.bed_mesh || {};
+    const pts = (bm.probed_matrix || []).flat();
+    if (pts.length > 1) {
+      const range = Math.max(...pts) - Math.min(...pts);
+      out.mesh = { text: `${range < 0.15 ? "Sehr eben" : range < 0.3 ? "Eben" : "Uneben"} · ${range.toFixed(3).replace(".", ",")} mm`, state: range < 0.3 ? "ok" : "warn" };
+    } else out.mesh = { text: "noch nicht gemessen" };
+    const mode = { adaptive: "Adaptiv", full: "Ganzes Bett", saved: "Gespeichertes Netz", off: "Aus" }[String(v.mesh_mode || "adaptive")] || "Adaptiv";
+    out["mesh-plan"] = { text: mode + (String(v.mesh_mode || "adaptive") === "adaptive" ? `, Rand ${v.mesh_margin != null ? v.mesh_margin : 5} mm` : "") };
+    const mat = (printCtl && printCtl.currentMaterial()) || "pla";
+    out.pa = v["pa_" + mat] != null ? { text: `${mat.toUpperCase()} ${String(v["pa_" + mat]).replace(".", ",")}`, state: "ok" } : { text: `${mat.toUpperCase()} nicht kalibriert` };
+    const is = cfgS.input_shaper || {};
+    const mode2 = (s.monolith || {}).accel_mode;
+    out.shaper = is.shaper_type_x ? { text: `X ${is.shaper_type_x} · Y ${is.shaper_type_y || "–"}`, state: "ok" }
+      : mode2 === "none" || !mode2 ? { text: "Sensor fehlt", state: "warn" } : { text: "nicht kalibriert" };
+  } else {
+    const upd = (admin && admin.updateCount) || 0;
+    if (upd) out.updates = { text: `${upd} neu`, state: "warn" };
+    const svc = admin && admin.svcState;
+    if (svc && Object.keys(svc).length) {
+      const bad = Object.values(svc).filter((x) => x.active_state !== "active").length;
+      out.services = bad ? { text: `${bad} gestoppt`, state: "warn" } : { text: "alle laufen", state: "ok" };
+    }
+  }
+  return out;
 }
 
 function bindUi() {
   $$(".tabs button").forEach((b) => (b.onclick = () => showTab(b.dataset.tab)));
-  $$("#settings-subtabs [data-sub]").forEach((b) => (b.onclick = () => showTab("settings-" + b.dataset.sub)));
   $("#estop").onclick = () => run(() => App.api.call("printer.emergency_stop"));
   $("#user-chip").onclick = (e) => {
     e.stopPropagation();
@@ -1235,6 +1327,7 @@ wizard = new SetupWizard();
 calib = new Calibration();
 meshPlan = new MeshPlan();
 printCtl = new PrintControls();
+window.topMenus = new TopMenus();
 admin = new AdminTools();
 layout = new LayoutManager();
 layout.applyAll();
@@ -1242,7 +1335,7 @@ applyTheme(storageGet("monolith.theme") || "auto");
 bindUi();
 applyRole();
 const initialTab = (location.hash || "").slice(1);
-if (["files", "history", "spools", "calib"].includes(initialTab)) showTab(initialTab);
+if (/^(files|history|spools|calib|settings)(-|$)/.test(initialTab)) showTab(initialTab);
 
 const host = resolveHost();
 if (host) start(host);

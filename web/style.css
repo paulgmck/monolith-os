@@ -666,3 +666,66 @@ dialog h2 { font-size: 1.1rem; }
 .zc-keys { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 .zc-keys .btn { min-height: 44px; justify-content: center; font-variant-numeric: tabular-nums; }
 .zc-pending { margin-top: 10px; padding: 12px; border-radius: var(--radius-sm); background: var(--accent-soft); }
+
+/* ---------------------------------------------------------------- Seitenmenü (Kalibrierung, Einstellungen) */
+main.has-sidenav { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 0 24px; align-items: start; }
+.sidenav { position: sticky; top: 76px; display: flex; flex-direction: column; gap: 18px; padding-top: 2px; }
+.sn-group { display: flex; flex-direction: column; gap: 2px; }
+.sn-title { margin: 0 0 4px 12px; font-size: .78rem; font-weight: 600; color: var(--muted); }
+.sidenav a { display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-radius: 8px; color: var(--text); text-decoration: none; font-weight: 500; }
+.sidenav a:hover { background: var(--surface); }
+.sidenav a.active { background: var(--accent); color: var(--accent-ink); font-weight: 700; }
+.sn-label { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.25; }
+.sn-label small { font-size: .76rem; font-weight: 400; color: var(--muted); }
+.sn-label small.warn { color: var(--warn); }
+.sidenav a.active .sn-label small { color: inherit; opacity: .7; }
+.sn-num { width: 24px; height: 24px; flex: none; border-radius: 50%; border: 1px solid var(--line-strong); display: inline-flex; align-items: center; justify-content: center; font-size: .75rem; font-weight: 600; }
+.sn-num.ok { border-color: var(--ok); color: var(--ok); }
+.sn-num.warn { border-color: var(--warn); color: var(--warn); }
+.sidenav a.active .sn-num { border-color: currentColor; color: inherit; }
+.sn-badge { padding: 1px 8px; border-radius: 99px; font-size: .7rem; font-weight: 600; border: 1px solid var(--line-strong); color: var(--muted); white-space: nowrap; }
+.sn-badge.ok { border-color: var(--ok); color: var(--ok); }
+.sn-badge.warn { border-color: var(--warn); color: var(--warn); }
+.sidenav a.active .sn-badge { border-color: currentColor; color: inherit; }
+.sn-foot { margin: 0 0 0 12px; }
+.tab[data-sidenav] { grid-template-columns: minmax(0, 1fr) !important; }
+.tab[data-sidenav] > .widget { grid-column: 1 !important; grid-row: auto !important; }
+.sub-hidden { display: none !important; }
+.sub-next { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 20px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); }
+@media (max-width: 900px) {
+  main.has-sidenav { display: block; }
+  .sidenav { position: static; flex-direction: row; gap: 4px; overflow-x: auto; margin: 0 -16px 14px; padding: 0 16px 4px; scrollbar-width: none; }
+  .sidenav::-webkit-scrollbar { display: none; }
+  .sn-group { flex-direction: row; gap: 4px; }
+  .sn-title, .sn-foot, .sn-label small, .sn-badge { display: none; }
+  .sidenav a { white-space: nowrap; padding: 8px 12px; border: 1px solid var(--line); }
+  .sn-num { width: 20px; height: 20px; }
+}
+
+/* ---------------------------------------------------------------- Glocke und Ein/Aus oben */
+.top-menu { position: relative; }
+.icon-btn { position: relative; width: 40px; height: 40px; border-radius: 50%; border: 0; background: transparent; color: var(--bar-text); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.icon-btn:hover, .icon-btn[aria-expanded="true"] { background: var(--bar-2); }
+.icon-btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.icon-badge { position: absolute; top: 3px; right: 2px; min-width: 17px; height: 17px; padding: 0 4px; box-sizing: border-box; border-radius: 99px; background: var(--danger); color: #fff; font-size: .68rem; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+.icon-badge.soft { background: #e0b04a; color: #15202b; }
+.top-pop { position: absolute; right: 0; top: calc(100% + 8px); width: 320px; max-height: min(70vh, 560px); overflow: auto; z-index: 40;
+  background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--pop-shadow); padding: 6px 0; }
+.tp-title { margin: 6px 16px 4px; font-size: .76rem; font-weight: 600; color: var(--muted); }
+.tp-sep { height: 1px; background: var(--line); margin: 6px 0; }
+.tp-row { display: flex; align-items: center; gap: 8px; padding: 6px 10px 6px 16px; }
+.tp-row .tp-name { flex: 1; min-width: 0; font-weight: 500; }
+.tp-row .tp-name small { display: block; font-weight: 400; color: var(--muted); font-size: .76rem; }
+.tp-row button.tp-icon { width: 32px; height: 32px; border: 0; border-radius: 6px; background: transparent; color: var(--text); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.tp-row button.tp-icon:hover { background: var(--surface-2); }
+.tp-row button.tp-icon svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.tp-row button.tp-icon.danger { color: var(--danger); }
+.tp-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--muted); }
+.tp-dot.ok { background: var(--ok); } .tp-dot.warn { background: var(--warn); } .tp-dot.err { background: var(--danger); }
+.tp-note { display: flex; gap: 10px; padding: 9px 16px; align-items: flex-start; }
+.tp-note + .tp-note { border-top: 1px solid var(--line); }
+.tp-note .tp-dot { margin-top: 6px; }
+.tp-note p { margin: 0; font-size: .88rem; }
+.tp-note a { color: var(--text); font-weight: 600; }
+.tp-empty { padding: 14px 16px; color: var(--muted); font-size: .9rem; }
+@media (max-width: 760px) { .top-pop { position: fixed; left: 8px; right: 8px; width: auto; top: 64px; } }

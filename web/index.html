@@ -50,6 +50,21 @@
             <button type="button" class="btn btn-small btn-warn" id="user-pop-logout">Abmelden</button>
           </div>
         </div>
+        <div class="top-menu">
+          <button id="bell-btn" class="icon-btn" type="button" aria-haspopup="true" aria-expanded="false" title="Hinweise">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>
+            <span id="bell-count" class="icon-badge" hidden>0</span>
+            <span class="sr-only">Hinweise</span>
+          </button>
+          <div id="bell-pop" class="top-pop" hidden></div>
+        </div>
+        <div class="top-menu" data-need="bediener">
+          <button id="power-btn" class="icon-btn" type="button" aria-haspopup="true" aria-expanded="false" title="Neustart und Dienste">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v9"/><path d="M6.3 6.5a8 8 0 1 0 11.4 0"/></svg>
+            <span class="sr-only">Neustart und Dienste</span>
+          </button>
+          <div id="power-pop" class="top-pop" hidden></div>
+        </div>
         <button id="estop" class="btn btn-danger" title="Stoppt sofort alle Motoren und Heizungen (M112)">NOT-AUS</button>
       </div>
     </div>
@@ -58,18 +73,6 @@
   <div class="main-col">
     <div class="pagebar">
       <h1 id="page-title">Übersicht</h1>
-      <nav class="subtabs" id="settings-subtabs" aria-label="Bereiche der Einstellungen" hidden>
-        <button type="button" data-sub="printer">Drucker</button>
-        <button type="button" data-sub="access">Benutzer &amp; Zugang</button>
-        <button type="button" data-sub="updates">Updates &amp; Sicherungen</button>
-        <button type="button" data-sub="system">System</button>
-      </nav>
-      <div class="machine-strip" aria-label="Druckerstatus">
-        <span id="strip-state" class="pill">–</span>
-        <span class="strip-item"><span class="swatch s1" aria-hidden="true"></span><span class="muted">Düse</span> <b id="strip-ext">–</b></span>
-        <span class="strip-item"><span class="swatch s2" aria-hidden="true"></span><span class="muted">Bett</span> <b id="strip-bed">–</b></span>
-        <span class="strip-item strip-progress" id="strip-progress-wrap" hidden><span class="mini-bar"><span id="strip-bar"></span></span><b id="strip-progress">0 %</b></span>
-      </div>
       <div class="pagebar-right">
         <span id="conn" class="pill pill-off">Getrennt</span>
         <button id="layout-edit" class="btn btn-small" type="button" aria-pressed="false" title="Widgets anordnen und Größe ändern">Anpassen</button>
@@ -77,6 +80,7 @@
     </div>
 
   <main>
+    <aside id="sidenav" class="sidenav" hidden aria-label="Unterseiten"></aside>
     <div id="klippy-banner" class="banner" role="alert" hidden>
       <b>Klipper meldet ein Problem:</b>
       <pre id="klippy-msg"></pre>
@@ -374,7 +378,7 @@
     </section>
 
     <!-- ============================================================ Kalibrierung -->
-    <section id="tab-calib" class="tab grid" hidden>
+    <section id="tab-calib" class="tab grid" data-sidenav hidden>
       <section data-widget="zoffset" data-title="Z-Offset" class="card widget" data-need="bediener">
         <div class="card-head">
           <h2>Z-Offset kalibrieren <span class="muted small">– Abstand zwischen Sensor und Düse</span></h2>
@@ -604,7 +608,7 @@
     </section>
 
     <!-- ============================================================ Einstellungen -->
-    <section id="tab-settings-printer" class="tab grid" data-title="Drucker" hidden>
+    <section id="tab-settings" class="tab grid" data-sidenav hidden>
       <section data-widget="startseq" data-title="Startablauf" class="card widget" data-need="admin">
         <div class="card-head"><h2>Startablauf <span class="muted small">– läuft vor jedem Druck</span></h2>
           <button class="btn btn-small" id="ss-test" title="Startablauf einmal ohne Druck ausführen">Testlauf</button></div>
@@ -717,10 +721,7 @@
         <div class="row"><button class="btn" id="wizard-open">Einrichtungsassistent starten</button></div>
       </section>
 
-    </section>
-
-    <section id="tab-settings-access" class="tab grid" data-title="Benutzer & Zugang" hidden>
-      <section data-widget="users" data-title="Benutzer & Rechte" class="card widget" data-need="admin">
+          <section data-widget="users" data-title="Benutzer & Rechte" class="card widget" data-need="admin">
         <div class="card-head"><h2>Benutzer &amp; Rechte</h2></div>
         <p class="muted small" id="users-hint"></p>
         <ul id="users" class="users"></ul>
@@ -814,10 +815,7 @@
         </div>
       </section>
 
-    </section>
-
-    <section id="tab-settings-updates" class="tab grid" data-title="Updates & Sicherungen" hidden>
-      <section data-widget="updates" data-title="Updates" class="card widget" data-need="admin">
+          <section data-widget="updates" data-title="Updates" class="card widget" data-need="admin">
         <div class="card-head"><h2>Updates</h2><button class="btn btn-small" id="upd-refresh">Nach Updates suchen</button></div>
         <p id="upd-busy" class="warn-text small" hidden>Ein Update läuft gerade …</p>
         <ul id="updates" class="users"><li class="muted">–</li></ul>
@@ -832,10 +830,7 @@
         <ul id="backups" class="users"></ul>
       </section>
 
-    </section>
-
-    <section id="tab-settings-system" class="tab grid" data-title="System" hidden>
-      <section data-widget="services" data-title="Dienste" class="card widget" data-need="admin">
+          <section data-widget="services" data-title="Dienste" class="card widget" data-need="admin">
         <div class="card-head"><h2>Dienste</h2><button class="btn btn-small" id="svc-refresh">Aktualisieren</button></div>
         <ul id="svc-list" class="svc-list"><li class="muted">Lade …</li></ul>
         <div class="row svc-system">
@@ -852,7 +847,7 @@
         <p id="diag-msg" class="muted small"></p>
       </section>
 
-    </section>
+        </section>
 
   </main>
   </div>
@@ -920,6 +915,7 @@
   <script src="meshplan.js"></script>
   <script src="first_layer.js"></script>
   <script src="printctl.js"></script>
+  <script src="topmenus.js"></script>
   <script src="admin.js"></script>
   <script src="layout.js"></script>
   <script src="wizard.js"></script>

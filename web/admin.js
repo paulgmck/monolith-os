@@ -168,6 +168,7 @@ class AdminTools {
       this.svcState = Object.assign({}, si.service_state || {});
     } catch (e) { this.services = []; this.svcError = e.message; }
     this.renderServices();
+    if (window.topMenus) topMenus.render();
   }
 
   onServiceState(changes) {
@@ -441,12 +442,13 @@ class AdminTools {
     const info = r.version_info || {};
     ul.innerHTML = "";
     let anyUpdate = false;
+    this.updateCount = 0;
     const order = ["monolith-os", "klipper", "moonraker", "system", "crowsnest", "Spoolman"];
     const names = Object.keys(info).sort((a, b) => (order.indexOf(a) + 99 * (order.indexOf(a) < 0)) - (order.indexOf(b) + 99 * (order.indexOf(b) < 0)));
     for (const name of names) {
       const v = info[name];
       const [state, label] = this.updateState(name, v);
-      if (state === "upd") anyUpdate = true;
+      if (state === "upd") { anyUpdate = true; this.updateCount++; }
       const cls = { ok: "pill-ok", upd: "pill-warn", warn: "pill-warn", err: "pill-off" }[state];
       const ver = name === "system" ? "" : `${v.version || "?"}${state === "upd" && v.remote_version ? " → " + v.remote_version : ""}`;
       const li = document.createElement("li");
@@ -464,6 +466,7 @@ class AdminTools {
     }
     if (!names.length) ul.innerHTML = '<li class="muted">Keine Einträge im Update-Manager.</li>';
     this.q("#upd-all").disabled = !anyUpdate || r.busy;
+    if (window.topMenus) topMenus.render();
     this.q("#upd-busy").hidden = !r.busy;
   }
 

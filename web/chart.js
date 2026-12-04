@@ -14,8 +14,8 @@ class TempChart {
     this.el.innerHTML = '<svg class="chart-svg" preserveAspectRatio="none"></svg><div class="chart-tip" hidden></div>';
     this.svg = this.el.querySelector("svg");
     this.tip = this.el.querySelector(".chart-tip");
-    this.el.addEventListener("pointermove", (e) => { this.hoverX = e.offsetX; this.render(); });
-    this.el.addEventListener("pointerleave", () => { this.hoverX = null; this.render(); });
+    this.el.addEventListener("pointermove", (e) => { this.hoverX = e.offsetX; this.render(true); });
+    this.el.addEventListener("pointerleave", () => { this.hoverX = null; this.render(true); });
     if (window.ResizeObserver) new ResizeObserver(() => this.render()).observe(this.el);
   }
 
@@ -43,8 +43,8 @@ class TempChart {
 
   setWindow(min) { this.windowMin = min; this.render(); }
 
-  render() {
-    if (window.App && App.scrolling) return;          // nach dem Scrollen wird nachgezeichnet
+  render(force) {
+    if (!force && window.App && App.scrolling) return;   // nach dem Scrollen wird nachgezeichnet
     const w = this.el.clientWidth, h = this.el.clientHeight || 170;
     if (!w) return;
     const pad = { l: 34, r: 56, t: 8, b: 20 };
