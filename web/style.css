@@ -245,7 +245,7 @@ main { padding: 16px 28px 48px; }
 .btn-danger:hover { filter: brightness(1.08); border-color: var(--danger); }
 .linkish { background: none; border: 0; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; padding: 0; }
 
-input[type=text], input[type=number], input[type=password], input[type=date], select, textarea {
+input:not([type]), input[type=text], input[type=number], input[type=password], input[type=date], select, textarea {
   background: var(--surface-2); color: var(--text); border: 1px solid var(--line);
   border-radius: var(--radius-sm); padding: 7px 10px; font: inherit; min-height: 38px; width: 100%;
 }
@@ -803,3 +803,24 @@ main.has-sidenav { display: grid; grid-template-columns: 250px minmax(0, 1fr); g
 .lv-sw.done { background: var(--text); }
 .lv-sw.todo { background: var(--line-strong); }
 .lv-sw.prev { background: var(--line); }
+
+/* ---------------------------------------------------------------- Wartung */
+.mt-list { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 8px; }
+.mt-list li { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.mt-list li:last-child { border-bottom: 0; }
+.mt-main { flex: 1 1 220px; display: grid; gap: 3px; min-width: 0; }
+.mt-label { font-weight: 600; }
+.mt-meta { color: var(--muted); }
+.mt-due .mt-meta { color: var(--danger); font-weight: 600; }
+.mt-soon .mt-meta { color: var(--warn); }
+.mt-bar { display: block; height: 4px; border-radius: 2px; background: var(--surface-2); overflow: hidden; }
+.mt-bar i { display: block; height: 100%; background: var(--muted); border-radius: 2px; }
+.mt-soon .mt-bar i { background: var(--warn); }
+.mt-due .mt-bar i { background: var(--danger); }
+.mt-edit { display: flex; gap: 6px; align-items: center; }
+.mt-edit input { width: 76px; }
+.mt-edit .icon-btn { color: var(--muted); }
+.mt-edit .icon-btn:hover { background: var(--surface-2); color: var(--text); }
+.mt-add input:first-child { flex: 1 1 260px; }
+.mt-add input[type=number] { width: 80px; }
+.mt-hours { display: block; margin-top: 4px; }

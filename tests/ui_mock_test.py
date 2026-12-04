@@ -169,7 +169,11 @@ def make_handler(role="admin", setup_done=True, login_required=False, sent=None)
     sent = sent if sent is not None else []
     state = {"authed": not login_required}
     sockets = []
-    shared = {}
+    shared = {"db": {"maintenance": {"v": 1, "items": [
+        {"id": "belts", "label": "Riemenspannung prüfen", "every": 100, "unit": "h", "last_h": 90, "last_t": NOW - 86400 * 30},
+        {"id": "wheels", "label": "Rollen und Exzentermuttern prüfen (kein Spiel)", "every": 150, "unit": "h", "last_h": 70, "last_t": NOW},
+        {"id": "nozzle", "label": "Düse prüfen, ggf. tauschen", "every": 250, "unit": "h", "last_h": 0, "last_t": NOW},
+        {"id": "bed", "label": "Druckbett reinigen", "every": 14, "unit": "d", "last_h": 0, "last_t": NOW - 3 * 86400}]}}}
 
     def handle(ws):
         sockets.append(ws)
@@ -462,6 +466,18 @@ def main():
         assert page.text_content("#lv-layer").startswith("Schicht 1 von 5")
         page.click("#lv-live")
         page.wait_for_function("document.querySelector('#lv-layer').textContent.startsWith('Schicht 3')")
+        # Wartung: Riemen fällig, Rollen bald
+        page.wait_for_selector("#maint-list .mt-due >> text=Riemenspannung")
+        assert page.locator("#maint-list .mt-soon").count() == 1
+        assert "seit 17 Druckstunden fällig" in page.text_content("#maint-list .mt-due"), page.text_content("#maint-list")
+        page.locator("[data-widget=maintenance]").screenshot(path=os.path.join(OUT, "32_wartung.png"))
+        page.click("#bell-btn")
+        page.wait_for_selector("#bell-pop:not([hidden]) >> text=Wartung fällig: Riemenspannung prüfen")
+        page.click("#bell-btn")
+        page.click("#maint-list .mt-due [data-mt-done]")
+        page.wait_for_function("!document.querySelector('#maint-list .mt-due')")
+        belts = [i for i in h.shared["db"]["maintenance"]["items"] if i["id"] == "belts"][0]
+        assert abs(belts["last_h"] - 745320 / 3600) < 0.01, belts
         page.screenshot(path=os.path.join(OUT, "1_uebersicht.png"), full_page=True)
 
         # Vorschaubild des laufenden Drucks + Live-Leiste
@@ -599,6 +615,18 @@ def main():
         page.locator("[data-widget=startseq]").screenshot(path=os.path.join(OUT, "24_startablauf.png"))
         for ws in h.sockets:
             ws.send(json.dumps({"jsonrpc": "2.0", "method": "notify_status_update", "params": [{"print_stats": {"state": "printing"}}, 1]}))
+        # Einstellungen → Wartung: Intervall ändern, eigenen Punkt anlegen
+        page.click("#sidenav [data-sub=maint]")
+        page.wait_for_selector("#maint-settings .mt-full li >> nth=3")
+        page.fill("#maint-settings li[data-id=nozzle] [data-mt-every]", "300")
+        page.dispatch_event("#maint-settings li[data-id=nozzle] [data-mt-every]", "change")
+        page.wait_for_function("window.maintenance.items.find(i => i.id === 'nozzle').every === 300")
+        page.fill("#mt-new-label", "Hotend-Schrauben nachziehen")
+        page.fill("#mt-new-every", "50")
+        page.click("#mt-add button[type=submit]")
+        page.wait_for_selector("#maint-settings >> text=Hotend-Schrauben nachziehen")
+        assert any(i["label"] == "Hotend-Schrauben nachziehen" and i["every"] == 50 for i in h.shared["db"]["maintenance"]["items"])
+        page.locator("[data-widget=maint]").screenshot(path=os.path.join(OUT, "33_wartung_einstellungen.png"))
         page.click("#sidenav [data-sub=device]")
         page.fill("#dev-serial", "MONO1-000077")
         page.fill("#dev-maker", "Monolith GmbH")

@@ -86,6 +86,10 @@ class TopMenus {
       out.push({ lvl: "err", text: `Klipper: ${wh.state_message || wh.state}`, action: ["Firmware neu starten", () => this.klipper("firmware")],
         link: proto && App.can("admin") ? ["Firmware passt nicht? Neu bauen", "settings-firmware"] : null });
     }
+    const due = window.maintenance && maintenance.loaded ? maintenance.due() : [];
+    for (const { it } of due) {
+      out.push({ lvl: "warn", text: `Wartung fällig: ${it.label}`, link: App.can("admin") ? ["Zur Wartung", "settings-maint"] : ["Zur Übersicht", "overview"] });
+    }
     const fwOld = window.firmware ? firmware.outdated() : [];
     if (fwOld.length && App.can("admin")) {
       out.push({ lvl: "warn", text: `Die Firmware auf ${fwOld.map((m) => m.name === "mcu" ? "dem Drucker-Board" : m.name).join(", ")} ist älter als Klipper (${versionTag(firmware.hostVersion)}).`,

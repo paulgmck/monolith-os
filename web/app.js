@@ -411,6 +411,7 @@ async function initKlippy() {
     topMenus.refresh();
     firmware.refreshMcus();
     printQueue.load();
+    maintenance.load();
     if (!$("#tab-calib").hidden) meshPlan.refresh();
   } catch (e) {
     if (!isAuthError(e)) setTimeout(initKlippy, 2000);
@@ -444,7 +445,7 @@ function onNotify(method, params) {
     case "notify_klippy_shutdown": App.klippyReady = false; setConn("Klipper gestoppt", "pill-off"); break;
     case "notify_klippy_disconnected": App.klippyReady = false; setConn("Klipper getrennt", "pill-off"); setTimeout(initKlippy, 2000); break;
     case "notify_filelist_changed": loadFiles(); break;
-    case "notify_history_changed": clearTimeout(onNotify._h); onNotify._h = setTimeout(() => { loadHistory(); printQueue.load(); }, 800); break;
+    case "notify_history_changed": clearTimeout(onNotify._h); onNotify._h = setTimeout(() => { loadHistory(); printQueue.load(); maintenance.load(); }, 800); break;
     case "notify_active_spool_set": App.activeSpoolId = params[0] && params[0].spool_id; renderSpools(); break;
     case "notify_spoolman_status_changed": loadSpools(); break;
     case "notify_webcams_changed": loadWebcams(); break;
@@ -1044,7 +1045,7 @@ const SIDENAV = {
     ["zoffset", "Z-Offset"], ["first-layer", "Erste Schicht"], ["mesh", "Bettnetz"],
     ["mesh-plan", "Netz vor dem Druck"], ["pa", "Pressure Advance"], ["shaper", "Input Shaper"]] }] },
   settings: { groups: [
-    { title: "Drucker", items: [["startseq", "Startablauf"], ["config", "Konfiguration"], ["device", "Gerätedaten"], ["cams", "Kamera"], ["setup", "Einrichtungsassistent"]] },
+    { title: "Drucker", items: [["startseq", "Startablauf"], ["maint", "Wartung"], ["config", "Konfiguration"], ["device", "Gerätedaten"], ["cams", "Kamera"], ["setup", "Einrichtungsassistent"]] },
     { title: "Benutzer & Zugang", items: [["users", "Benutzer"], ["slicer", "Slicer-Verbindung"], ["notify", "Benachrichtigungen"]] },
     { title: "System", items: [["updates", "Updates"], ["backups", "Sicherungen"], ["services", "Dienste"], ["firmware", "Firmware"], ["diag", "Diagnose"]] },
   ] },
@@ -1071,7 +1072,7 @@ function showTab(name) {
   $("#layout-edit").hidden = !!SIDENAV[main];
   renderSidenav(main, sub);
   if (main === "history") loadHistory();
-  if (main === "overview") printQueue.load();
+  if (main === "overview") { printQueue.load(); maintenance.load(); }
   if (main === "spools") loadSpools();
   if (main === "calib") {
     if (["mesh", "pa", "shaper"].includes(sub)) calib.refresh().then(() => { admin._meshKey = null; admin.renderMesh(); });
@@ -1087,6 +1088,7 @@ function showTab(name) {
     if (sub === "backups") admin.loadBackups();
     if (sub === "services") admin.loadServices();
     if (sub === "firmware") firmware.load();
+    if (sub === "maint") maintenance.load();
   }
   updateCameraStream();
   if (chart) chart.render();
@@ -1166,6 +1168,8 @@ function sidenavStatus(main) {
       const bad = Object.values(svc).filter((x) => x.active_state !== "active").length;
       out.services = bad ? { text: `${bad} gestoppt`, state: "warn" } : { text: "alle laufen", state: "ok" };
     }
+    const due = window.maintenance && maintenance.loaded ? maintenance.due().length : 0;
+    if (due) out.maint = { text: `${due} fällig`, state: "warn" };
   }
   return out;
 }
@@ -1366,6 +1370,7 @@ printCtl = new PrintControls();
 window.firmware = new Firmware();
 window.printQueue = new PrintQueue();
 window.layerView = new LayerView();
+window.maintenance = new Maintenance();
 window.topMenus = new TopMenus();
 admin = new AdminTools();
 layout = new LayoutManager();

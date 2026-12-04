@@ -306,6 +306,7 @@
 
       <section data-widget="maintenance" data-title="Wartung" class="card widget" data-need="bediener">
         <div class="card-head"><h2>Wartung</h2></div>
+        <div id="maint-list"></div>
         <div class="row">
           <button class="btn" data-gcode="MONOLITH_SELFTEST">Selbsttest</button>
           <button class="btn" data-gcode="MONOLITH_MESH">Bett vermessen</button>
@@ -685,6 +686,11 @@
         </form>
       </section>
 
+      <section data-widget="maint" data-title="Wartung" class="card widget" data-need="admin">
+        <div class="card-head"><h2>Wartungserinnerungen</h2></div>
+        <div id="maint-settings"><p class="muted small">Lade …</p></div>
+      </section>
+
       <section class="card widget" data-widget="device" data-title="Gerätedaten" data-need="admin">
         <div class="card-head"><h2>Gerätedaten</h2></div>
         <form id="device-form" class="stack">
@@ -950,6 +956,7 @@
   <script src="layout.js"></script>
   <script src="queue.js"></script>
   <script src="layerview.js"></script>
+  <script src="maintenance.js"></script>
   <script src="wizard.js"></script>
   <script src="app.js"></script>
 </body>
