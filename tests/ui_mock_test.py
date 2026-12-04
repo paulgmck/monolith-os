@@ -75,7 +75,8 @@ FILES = [{"path": "halterung_v3.gcode", "modified": NOW - 3600, "size": 1},
          {"path": "kalibrierwuerfel.gcode", "modified": NOW - 3 * 86400, "size": 1}]
 JOBS = [
     {"job_id": "1", "filename": "halterung_v3.gcode", "status": "in_progress", "start_time": NOW - 2712, "print_duration": 2712, "filament_used": 4380, "exists": True},
-    {"job_id": "2", "filename": "benchy.gcode", "status": "completed", "start_time": NOW - 90000, "print_duration": 5520, "filament_used": 5120, "exists": True},
+    {"job_id": "2", "filename": "benchy.gcode", "status": "completed", "start_time": NOW - 90000, "print_duration": 5520, "filament_used": 5120, "exists": True,
+     "metadata": {"filament_type": "PLA", "filament_weight_total": 15.2, "thumbnails": [{"width": 300, "height": 300, "relative_path": ".thumbs/benchy-300x300.png"}]}},
     {"job_id": "3", "filename": "deckel_gross.gcode", "status": "cancelled", "start_time": NOW - 180000, "print_duration": 940, "filament_used": 800, "exists": False},
     {"job_id": "4", "filename": "kalibrierwuerfel.gcode", "status": "completed", "start_time": NOW - 260000, "print_duration": 1320, "filament_used": 1650, "exists": True},
     {"job_id": "5", "filename": "zahnrad_m2.gcode", "status": "error", "start_time": NOW - 350000, "print_duration": 300, "filament_used": 210, "exists": True},
@@ -512,6 +513,7 @@ def main():
         page.wait_for_selector("text=deckel_gross.gcode")
         assert page.text_content("#tot-jobs") == "128"
         assert page.text_content("#tot-rate") == "50 %"
+        page.wait_for_selector("#jobs li:nth-child(2) .job-thumb img[src^='blob:']")
         page.screenshot(path=os.path.join(OUT, "2_verlauf.png"), full_page=True)
 
         page.click("[data-tab=spools]")

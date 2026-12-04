@@ -332,6 +332,7 @@
           </div>
         </div>
         <nav class="crumbs small" id="files-crumbs" aria-label="Ordner"></nav>
+        <div id="files-thumb-hint" class="hint-box small" hidden></div>
         <div id="files" class="file-grid"><p class="muted">Lade …</p></div>
       </section>
     </section>
@@ -774,6 +775,7 @@
             <li>Host-Typ <b>OctoPrint</b>, bei Hostname die Adresse oben eintragen.</li>
             <li>Bei <b>API-Schlüssel</b> den Schlüssel oben einfügen, auf „Test“ klicken.</li>
             <li>Nach dem Slicen: <b>An Drucker senden</b> → „Hochladen und drucken“ startet den Druck sofort.</li>
+            <li>Vorschaubilder: <b>Druckereinstellungen → Allgemein → Firmware → G-Code-Vorschaubilder</b> auf <code>32x32/PNG, 300x300/PNG</code> setzen (Expertenmodus).</li>
           </ol>
         </details>
         <details class="slicer-help">
@@ -782,6 +784,7 @@
             <li>Beim Drucker auf das WLAN-Symbol (Physischer Drucker) klicken.</li>
             <li>Host-Typ <b>Octo/Klipper</b>, Adresse und API-Schlüssel von oben eintragen, „Test“.</li>
             <li>Danach oben rechts <b>Drucken</b> bzw. „Hochladen“.</li>
+            <li>Vorschaubilder: <b>Drucker-Einstellungen → Allgemein → G-Code-Vorschaubilder</b> auf <code>32x32/PNG, 300x300/PNG</code>.</li>
           </ol>
         </details>
         <p class="muted small">Wer den Schlüssel hat, darf den Drucker steuern wie ein Admin. Nach „Neuen erzeugen“ funktioniert der alte nicht mehr – dann im Slicer ersetzen.</p>

@@ -634,6 +634,7 @@ function renderFiles(dirs) {
     box.innerHTML = '<p class="muted">Noch keine Dateien. G-Code im Slicer exportieren und hier hochladen.</p>';
     return;
   }
+  thumbHint(files);
   for (const f of files) {
     const rel = (filesPath ? filesPath + "/" : "") + f.filename;
     const card = document.createElement("article");
@@ -675,6 +676,24 @@ function renderFiles(dirs) {
     box.appendChild(card);
   }
   render();
+}
+
+/** Hinweis, wenn neue Dateien ohne Vorschaubild kommen: Einstellung im Slicer fehlt */
+const THUMB_HELP = {
+  prusaslicer: "PrusaSlicer: Druckereinstellungen → Allgemein → Firmware → G-Code-Vorschaubilder: 32x32/PNG, 300x300/PNG (Expertenmodus).",
+  orcaslicer: "OrcaSlicer: Drucker-Einstellungen → Allgemein → G-Code-Vorschaubilder: 32x32/PNG, 300x300/PNG.",
+  superslicer: "SuperSlicer: Druckereinstellungen → Allgemein → Vorschaubilder: 32x32 und 300x300, Format PNG.",
+  cura: "Cura: Erweiterung „Moonraker Connection“ oder das Nachbearbeitungs-Skript „Create Thumbnail“ (300x300) verwenden.",
+};
+function thumbHint(files) {
+  const box = $("#files-thumb-hint");
+  const recent = files.slice().sort((a, b) => b.modified - a.modified).slice(0, 5);
+  const without = recent.filter((f) => !bestThumb(f));
+  if (!recent.length || without.length < Math.ceil(recent.length / 2)) { box.hidden = true; return; }
+  const sl = String(without[0].slicer || "").toLowerCase().replace(/[^a-z]/g, "");
+  const key = Object.keys(THUMB_HELP).find((k) => sl.startsWith(k));
+  box.innerHTML = `<b>Keine Vorschaubilder in deinen Dateien.</b> Der Slicer muss sie mit in den G-Code schreiben. ${escapeHtml(key ? THUMB_HELP[key] : THUMB_HELP.prusaslicer + " " + THUMB_HELP.orcaslicer)}`;
+  box.hidden = false;
 }
 
 /** Vorschaubild des laufenden Drucks in der Druck-Karte */
@@ -725,10 +744,16 @@ function renderJobs(jobs) {
     const [label, cls] = JOB_LABEL[j.status] || [j.status, ""];
     const li = document.createElement("li");
     li.innerHTML = `
+      <span class="job-thumb">${FILE_ICON}</span>
       <div class="job-main"><span class="name"></span>
         <span class="muted small">${fmtDate(j.start_time)} · ${fmtTime(j.print_duration)} · ${fmtMeters(j.filament_used)}</span></div>
       <span class="pill ${cls}">${label}</span>`;
     li.querySelector(".name").textContent = j.filename;
+    const t = bestThumb(j.metadata);
+    if (t) {
+      const dir = j.filename.includes("/") ? j.filename.slice(0, j.filename.lastIndexOf("/")) : "";
+      thumbUrl(thumbPathFor(dir, t)).then((url) => { li.querySelector(".job-thumb").innerHTML = `<img alt="" src="${url}">`; }).catch(() => {});
+    }
     if (j.exists && j.status !== "in_progress" && App.can("bediener")) {
       const b = document.createElement("button");
       b.className = "btn btn-small"; b.textContent = "Erneut drucken"; b.dataset.print = j.filename;
