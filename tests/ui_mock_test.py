@@ -559,6 +559,18 @@ def main():
         assert page.text_content("#tot-jobs") == "128"
         assert page.text_content("#tot-rate") == "50 %"
         page.wait_for_selector("#jobs li:nth-child(2) .job-thumb img[src^='blob:']")
+        # Statistik: Monate, Material, Ergebnis, Kosten
+        page.wait_for_selector("#st-months svg .st-bar")
+        page.hover("#st-months .st-col >> nth=11")
+        page.wait_for_selector("#st-months .st-tip:not([hidden])")
+        assert "PLA" in page.text_content("#st-materials")
+        assert "Fertig 2" in page.text_content("#st-outcome"), page.text_content("#st-outcome")
+        page.fill("#st-kg", "25")
+        page.click("#st-prices button[type=submit]")
+        page.wait_for_function("window.stats.costs.kg === 25")
+        assert h.shared["db"]["costs"]["kg"] == 25
+        page.wait_for_selector("#jobs >> text=≈")
+        page.screenshot(path=os.path.join(OUT, "34_statistik.png"), full_page=True)
         page.screenshot(path=os.path.join(OUT, "2_verlauf.png"), full_page=True)
 
         page.click("[data-tab=spools]")

@@ -361,6 +361,20 @@
           <div class="tile"><span class="label">Erfolgsquote</span><span class="tile-value" id="tot-rate">–</span><span class="label" id="tot-rate-note"></span></div>
         </div>
       </section>
+      <section data-widget="stats-months" data-title="Druckstunden je Monat" class="card widget">
+        <div class="card-head"><h2>Druckstunden je Monat</h2><span class="muted small" id="st-months-sum"></span></div>
+        <div id="st-months" class="st-months"></div>
+      </section>
+      <section data-widget="stats-material" data-title="Filament und Ergebnis" class="card widget">
+        <div class="card-head"><h2>Filament je Material <span class="muted small">– letzte 12 Monate</span></h2></div>
+        <div id="st-materials" class="st-materials"></div>
+        <h3 class="st-sub">Ergebnis der Drucke</h3>
+        <div id="st-outcome"></div>
+      </section>
+      <section data-widget="stats-costs" data-title="Kosten" class="card widget">
+        <div class="card-head"><h2>Kosten <span class="muted small">– geschätzt</span></h2></div>
+        <div id="st-costs"></div>
+      </section>
       <section data-widget="jobs" data-title="Letzte Drucke" class="card widget">
         <div class="card-head"><h2>Letzte Drucke</h2>
           <button class="btn btn-small" id="history-reload">Aktualisieren</button>
@@ -957,6 +971,7 @@
   <script src="queue.js"></script>
   <script src="layerview.js"></script>
   <script src="maintenance.js"></script>
+  <script src="stats.js"></script>
   <script src="wizard.js"></script>
   <script src="app.js"></script>
 </body>

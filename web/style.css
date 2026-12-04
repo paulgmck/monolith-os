@@ -824,3 +824,30 @@ main.has-sidenav { display: grid; grid-template-columns: 250px minmax(0, 1fr); g
 .mt-add input:first-child { flex: 1 1 260px; }
 .mt-add input[type=number] { width: 80px; }
 .mt-hours { display: block; margin-top: 4px; }
+
+/* ---------------------------------------------------------------- Statistik */
+.st-months { position: relative; }
+.st-months svg { display: block; overflow: visible; }
+.st-grid { stroke: var(--line); stroke-width: 1; }
+.st-axis { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.st-bar { fill: var(--text); }
+.st-hit { fill: transparent; }
+.st-col.on .st-hit { fill: var(--accent-soft); }
+.st-tip { position: absolute; pointer-events: none; min-width: 140px; }
+.st-materials { display: grid; gap: 8px; }
+.st-mat { display: grid; grid-template-columns: minmax(70px, max-content) 1fr auto; gap: 10px; align-items: center; font-size: .9rem; }
+.st-mat-name { font-weight: 600; }
+.st-mat-track { height: 8px; background: var(--surface-2); border-radius: 4px; overflow: hidden; }
+.st-mat-track i { display: block; height: 100%; background: var(--text); border-radius: 4px; }
+.st-mat-val { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.st-sub { font-size: .95rem; margin: 16px 0 8px; }
+.st-stack { display: flex; gap: 2px; height: 12px; border-radius: 4px; overflow: hidden; }
+.st-stack i, .st-legend i { display: block; }
+.st-stack .ok, .st-legend .ok { background: var(--ok); }
+.st-stack .warn, .st-legend .warn { background: var(--warn); }
+.st-stack .err, .st-legend .err { background: var(--danger); }
+.st-legend { display: flex; gap: 14px; flex-wrap: wrap; margin: 8px 0 0; }
+.st-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.st-legend i { width: 10px; height: 10px; border-radius: 2px; }
+.st-prices { margin-top: 12px; flex-wrap: wrap; gap: 12px; }
+.st-prices input { width: 80px; margin: 0 4px; }

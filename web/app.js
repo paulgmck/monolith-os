@@ -734,12 +734,14 @@ async function loadHistory() {
     $("#tot-rate").textContent = finished.length ? Math.round((ok / finished.length) * 100) + " %" : "–";
     $("#tot-rate-note").textContent = finished.length ? `${ok} von ${finished.length} der letzten Drucke` : "";
     renderJobs(hist.jobs);
+    stats.load();
   } catch (e) {
     $("#jobs").innerHTML = '<li class="muted">Verlauf nicht verfügbar</li>';
   }
 }
 
 function renderJobs(jobs) {
+  window.lastJobs = jobs;
   const ul = $("#jobs");
   ul.innerHTML = "";
   if (!jobs.length) { ul.innerHTML = '<li class="muted">Noch keine Drucke</li>'; return; }
@@ -749,7 +751,7 @@ function renderJobs(jobs) {
     li.innerHTML = `
       <span class="job-thumb">${FILE_ICON}</span>
       <div class="job-main"><span class="name"></span>
-        <span class="muted small">${fmtDate(j.start_time)} · ${fmtTime(j.print_duration)} · ${fmtMeters(j.filament_used)}</span></div>
+        <span class="muted small">${fmtDate(j.start_time)} · ${fmtTime(j.print_duration)} · ${fmtMeters(j.filament_used)}${j.status !== "in_progress" && stats.loadedCosts ? " · ≈ " + euro(stats.costOf(j)) : ""}</span></div>
       <span class="pill ${cls}">${label}</span>`;
     li.querySelector(".name").textContent = j.filename;
     const t = bestThumb(j.metadata);
@@ -1371,6 +1373,7 @@ window.firmware = new Firmware();
 window.printQueue = new PrintQueue();
 window.layerView = new LayerView();
 window.maintenance = new Maintenance();
+window.stats = new Stats();
 window.topMenus = new TopMenus();
 admin = new AdminTools();
 layout = new LayoutManager();
