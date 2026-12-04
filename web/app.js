@@ -409,6 +409,7 @@ async function initKlippy() {
     printCtl.refresh();
     topMenus.refresh();
     firmware.refreshMcus();
+    printQueue.load();
     if (!$("#tab-calib").hidden) meshPlan.refresh();
   } catch (e) {
     if (!isAuthError(e)) setTimeout(initKlippy, 2000);
@@ -442,7 +443,7 @@ function onNotify(method, params) {
     case "notify_klippy_shutdown": App.klippyReady = false; setConn("Klipper gestoppt", "pill-off"); break;
     case "notify_klippy_disconnected": App.klippyReady = false; setConn("Klipper getrennt", "pill-off"); setTimeout(initKlippy, 2000); break;
     case "notify_filelist_changed": loadFiles(); break;
-    case "notify_history_changed": clearTimeout(onNotify._h); onNotify._h = setTimeout(loadHistory, 800); break;
+    case "notify_history_changed": clearTimeout(onNotify._h); onNotify._h = setTimeout(() => { loadHistory(); printQueue.load(); }, 800); break;
     case "notify_active_spool_set": App.activeSpoolId = params[0] && params[0].spool_id; renderSpools(); break;
     case "notify_spoolman_status_changed": loadSpools(); break;
     case "notify_webcams_changed": loadWebcams(); break;
@@ -524,6 +525,7 @@ function render() {
   if (meshPlan) meshPlan.renderStatus();
   if (printCtl) printCtl.renderStatus();
   if (window.topMenus) topMenus.render();
+  if (window.printQueue) printQueue.render();
   const curMain = Object.keys(SIDENAV).find((m) => !$("#tab-" + m).hidden);
   if (curMain && !App.scrolling) {
     const key = curMain + lastSub[curMain] + JSON.stringify(sidenavStatus(curMain));
@@ -665,7 +667,10 @@ function renderFiles(dirs) {
         if (!confirm(`„${f.filename}“ löschen?`)) return;
         run(async () => { await App.api.call("server.files.delete_file", { path: "gcodes/" + rel }); loadFiles(); });
       };
-      actions.append(pr, del);
+      const qb = document.createElement("button");
+      qb.className = "btn btn-small"; qb.textContent = "Einreihen"; qb.title = "In die Warteschlange";
+      qb.onclick = () => run(() => printQueue.add(rel));
+      actions.append(pr, qb, del);
     }
     box.appendChild(card);
   }
@@ -1039,6 +1044,7 @@ function showTab(name) {
   $("#layout-edit").hidden = !!SIDENAV[main];
   renderSidenav(main, sub);
   if (main === "history") loadHistory();
+  if (main === "overview") printQueue.load();
   if (main === "spools") loadSpools();
   if (main === "calib") {
     if (["mesh", "pa", "shaper"].includes(sub)) calib.refresh().then(() => { admin._meshKey = null; admin.renderMesh(); });
@@ -1331,6 +1337,7 @@ calib = new Calibration();
 meshPlan = new MeshPlan();
 printCtl = new PrintControls();
 window.firmware = new Firmware();
+window.printQueue = new PrintQueue();
 window.topMenus = new TopMenus();
 admin = new AdminTools();
 layout = new LayoutManager();

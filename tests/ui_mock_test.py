@@ -262,6 +262,14 @@ def make_handler(role="admin", setup_done=True, login_required=False, sent=None)
                 for line in ("Updating Repo...", "Restarting service klipper", "Update Finished"):
                     ws.send(json.dumps({"jsonrpc": "2.0", "method": "notify_update_response", "params": [
                         {"message": line, "application": p.get("name", "full"), "proc_id": 1, "complete": line == "Update Finished"}]}))
+            DBKEYS = ("queue", "maintenance", "costs")
+            if m == "server.database.post_item" and p.get("key") in DBKEYS:
+                shared.setdefault("db", {})[p["key"]] = p["value"]
+                return reply(msg, {"namespace": p["namespace"], "key": p["key"], "value": p["value"]})
+            if m == "server.database.get_item" and p.get("key") in DBKEYS:
+                if p["key"] in shared.get("db", {}):
+                    return reply(msg, {"namespace": p["namespace"], "key": p["key"], "value": shared["db"][p["key"]]})
+                return reply(msg, error=(404, "Key not found"))
             if m == "printer.objects.query" and "mcu" in p.get("objects", {}):
                 return reply(msg, {"eventtime": 1, "status": {
                     "mcu": {"mcu_version": "v0.12.0-200-gabc", "mcu_constants": {"MCU": "stm32f103xe"}},
@@ -435,6 +443,32 @@ def main():
         assert page.locator("#files .file-dir").count() == 1          # .thumbs ausgeblendet
         assert "1:47:00" in page.text_content("#files")
         page.screenshot(path=os.path.join(OUT, "14_dateien.png"), full_page=True)
+        # Warteschlange: zwei Dateien einreihen
+        cards = page.locator("#files .file-card:not(.file-dir)")
+        cards.nth(0).locator("text=Einreihen").click()
+        page.wait_for_function("(window.printQueue.items || []).length === 1")
+        cards.nth(1).locator("text=Einreihen").click()
+        page.wait_for_function("window.printQueue.items.length === 2")
+        q_names = [i["filename"] for i in h.shared["db"]["queue"]]
+        page.click("[data-tab=overview]")
+        page.wait_for_selector("[data-widget=queue]:not([hidden]) .queue-list li >> nth=1")
+        assert page.locator("#queue-start").count() == 0            # es druckt noch
+        page.click("[data-widget=queue] li >> nth=1 >> [data-q=up]")  # zweite nach vorne
+        page.wait_for_function(f"window.printQueue.items[0].filename === {json.dumps(q_names[1])}")
+        for ws in h.sockets:
+            ws.send(json.dumps({"jsonrpc": "2.0", "method": "notify_status_update", "params": [{"print_stats": {"state": "complete"}}, 1]}))
+        page.wait_for_selector("#queue-start")
+        assert "Bett frei?" in page.text_content(".queue-next")
+        page.locator("[data-widget=queue]").screenshot(path=os.path.join(OUT, "30_warteschlange.png"))
+        page.once("dialog", lambda d: d.accept())       # Spulen-Hinweis vor dem Druck
+        page.click("#queue-start")
+        page.wait_for_function("window.printQueue.items.length === 1")
+        assert any(m["method"] == "printer.print.start" and m["params"]["filename"] == q_names[1] for m in sent)
+        page.click("[data-widget=queue] [data-q=del]")
+        page.wait_for_selector("[data-widget=queue][hidden]", state="attached")
+        for ws in h.sockets:
+            ws.send(json.dumps({"jsonrpc": "2.0", "method": "notify_status_update", "params": [{"print_stats": {"state": "printing"}}, 1]}))
+        page.click("[data-tab=files]")
         # Oberfläche anpassen: Spalten, Reihenfolge, Ein-/Ausblenden je Gerätegröße
         page.click("[data-tab=overview]")
         page.wait_for_timeout(300)
