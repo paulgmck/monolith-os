@@ -12,6 +12,9 @@ const RE = {
   recommended: /Recommended shaper_type_(\w) = (\w+), shaper_freq_\w = ([\d.]+) Hz/,
 };
 
+/** "adxl345 bett" -> "bett", "adxl345" -> "adxl345" (für CHIP=) */
+function chipArg(chip) { return String(chip).trim().split(/\s+/).pop(); }
+
 class Calibration {
   constructor() {
     this.cfg = {};            // configfile.settings
@@ -19,6 +22,7 @@ class Calibration {
     this.shaper = { running: false, results: {}, axis: null, minF: 5, maxF: 135 };
     this.pa = { step: 1, selected: null, half: false, file: null };
     this.charts = {};
+    this.setup = new ShaperSetup(this);
     this.bind();
   }
 
@@ -28,6 +32,8 @@ class Calibration {
     this.q("#shaper-check").onclick = () => this.checkSensor();
     this.q("#shaper-run").onclick = () => this.measure();
     this.q("#shaper-save").onclick = () => this.saveShaper();
+    this.q("#shaper-setup-btn").onclick = () => this.setup.toggle();
+    this.q("#shaper-activate").onclick = () => this.activateSensor();
     this.q("#pa-print").onclick = () => this.printPattern();
     this.q("#pa-skip-print").onclick = () => this.paGo(3);
     this.q("#pa-back").onclick = () => this.paGo(Math.max(1, this.pa.step - 1));
@@ -53,6 +59,7 @@ class Calibration {
       this.shaper.minF = rt.min_freq || 5;
       this.shaper.maxF = rt.max_freq || 135;
     } catch (e) { /* Klipper nicht bereit */ }
+    await this.setup.load();
     this.renderStatus();
   }
 
@@ -60,16 +67,23 @@ class Calibration {
     if (!this.q("#tab-calib") || this.q("#tab-calib").hidden) return;
     const m = App.state.monolith || {};
     const mode = m.accel_mode || "none";
+    const mount = m.shaper_mount || "move";
     const pill = this.q("#shaper-mode");
-    const texts = {
-      dual: ["2 Sensoren", "pill-ok", "Druckkopf und Bett haben je einen Sensor – beide Achsen werden mit einem Klick gemessen."],
-      single: ["1 Sensor", "pill-ok", "Ein Sensor: Für X sitzt er am Druckkopf, für Y am Bett. Die App sagt Bescheid, wann umgesteckt wird."],
-      none: ["Kein Sensor", "pill-warn", "Kein Beschleunigungssensor eingerichtet. In printer.cfg eine Datei aus input_shaper/ einbinden (siehe README) und Klipper neu starten."],
-    }[mode];
+    const meta = this.setup.meta;
+    const texts = mode === "dual"
+      ? ["2 Sensoren", "pill-ok", "Druckkopf und Bett haben je einen Sensor – beide Achsen werden mit einem Klick gemessen."]
+      : mode === "single" && mount === "head"
+        ? ["1 Sensor", "pill-ok", "Der Sensor bleibt am Druckkopf – beide Achsen werden mit einem Klick gemessen."]
+        : mode === "single"
+          ? ["1 Sensor", "pill-ok", "Ein Sensor: Für X sitzt er am Druckkopf, für Y am Bett. Die App sagt Bescheid, wann umgesteckt wird."]
+          : meta && !meta.active
+            ? ["Abgesteckt", "", "Der Sensor ist eingerichtet, aber gerade nicht in der Konfiguration. Zum Messen anstecken und aktivieren."]
+            : ["Kein Sensor", "pill-warn", "Noch kein Beschleunigungssensor eingerichtet. „Sensor einrichten“ führt durch die Einstellungen – für USB-Sensoren, Sensoren am Pi oder an der Kopfplatine."];
     pill.textContent = texts[0]; pill.className = "pill " + texts[1];
     this.q("#shaper-mode-text").textContent = texts[2];
     this.q("#shaper-run").disabled = mode === "none" || this.shaper.running || this.printing();
     this.q("#shaper-check").disabled = mode === "none" || this.shaper.running;
+    this.setup.renderHead();
 
     const is = this.cfg.input_shaper || {};
     const fmt = (ax) => is["shaper_freq_" + ax]
@@ -113,16 +127,84 @@ class Calibration {
 
   // ================================================================ Input Shaper
   async checkSensor() {
-    const chips = (App.state.monolith || {}).accel_chips || ["adxl345"];
+    const m = App.state.monolith || {};
+    const chips = m.accel_chips || ["adxl345"];
     this.setShaperMsg("Prüfe Sensor …");
-    const lines = [];
-    this.listener = (l) => lines.push(l);
+    this.q("#shaper-axes").hidden = true;
     try {
-      for (const chip of chips) await this.gcode(`ACCELEROMETER_QUERY CHIP=${chip.trim().split(/\s+/).pop()}`);
-      this.setShaperMsg("Sensor antwortet ✓ " + lines.filter((l) => /accelerometer values/i.test(l)).join(" · "), "ok");
+      for (const chip of chips) await this.gcode(`ACCELEROMETER_QUERY CHIP=${chipArg(chip)}`);
     } catch (e) {
-      this.setShaperMsg("Sensor antwortet nicht: " + e.message + " – Verkabelung, USB-Verbindung und [mcu]-Adresse prüfen.", "err");
-    } finally { this.listener = null; }
+      this.setShaperMsg("Sensor antwortet nicht: " + e.message + " – Verkabelung, USB-Verbindung und Firmware des Sensors prüfen.", "err");
+      return;
+    }
+    if (this.printing()) { this.setShaperMsg("Sensor antwortet ✓", "ok"); return; }
+    if (!confirm("Sensor antwortet ✓\n\nJetzt noch die Einbaulage prüfen? Der Drucker referenziert und fährt dafür kurz hin und her.")) {
+      this.setShaperMsg("Sensor antwortet ✓", "ok");
+      return;
+    }
+    try {
+      const mount = m.shaper_mount || "move";
+      const plan = mount === "dual" ? [[chips[0], "X", 0], [chips[1], "Y", 1]]
+        : mount === "head" ? [[chips[0], "XY", 0]] : [[chips[0], "X", 0]];
+      if (mount === "move") this.setShaperMsg("Sensor muss dafür am Druckkopf sitzen …");
+      const results = [];
+      for (const [chip, axes, idx] of plan) results.push([await this.axesCheck(chip, axes), idx]);
+      this.showAxes(results, mount);
+      this.setShaperMsg(results.every(([r]) => r.ok) ? "Sensor antwortet, Einbaulage passt ✓" : "Sensor antwortet – aber die Einbaulage passt nicht zur Einstellung.", results.every(([r]) => r.ok) ? "ok" : "err");
+    } catch (e) { this.setShaperMsg("Prüfung der Einbaulage: " + e.message, "err"); }
+  }
+
+  /** Kopf an den Messpunkt fahren und MONOLITH_ACCEL_AXES ausführen */
+  async axesCheck(chip, axes) {
+    if ((App.state.toolhead || {}).homed_axes !== "xyz") { this.setShaperMsg("Referenzfahrt …"); await this.gcode("G28"); }
+    const pp = String((this.cfg.resonance_tester || {}).probe_points || "").split(/[,\s]+/).map(Number).filter(Number.isFinite);
+    if (pp.length >= 3) await this.gcode(`G90\nG1 Z${pp[2]} F600\nG1 X${pp[0]} Y${pp[1]} F6000`);
+    this.setShaperMsg("Prüfe Einbaulage …");
+    await this.gcode(`MONOLITH_ACCEL_AXES CHIP=${chipArg(chip)} AXES=${axes}`);
+    const r = await App.api.call("printer.objects.query", { objects: { monolith: ["axes_check"] } });
+    const res = r.status.monolith.axes_check;
+    if (!res) throw new Error("kein Ergebnis");
+    return res;
+  }
+
+  showAxes(results, mount) {
+    const box = this.q("#shaper-axes");
+    const word = { x: "X", y: "Y", z: "Z" };
+    box.innerHTML = results.map(([r, idx]) => Object.entries(r.axes).map(([ax, a]) => {
+      const line = a.ok ? `${word[ax]}-Bewegung kommt auf der richtigen Sensorachse an ✓`
+        : !a.clear ? `${word[ax]}-Bewegung: kein eindeutiges Signal (Sensor locker? fest anschrauben)`
+          : `${word[ax]}-Bewegung kommt auf der Sensorachse ${a.sensor_axis.toUpperCase()} an – eingestellt ist eine andere.`;
+      return `<p class="${a.ok ? "" : "err-text"}">${escapeHtml(line)}</p>`;
+    }).join("") + (r.proposed && r.proposed !== r.current
+      ? `<p>Passende Ausrichtung: <code>axes_map: ${escapeHtml(r.proposed)}</code> (bisher ${escapeHtml(r.current)})
+          ${this.setup.meta && App.can("admin") ? `<button class="btn btn-small" data-axes="${escapeHtml(r.proposed)}" data-idx="${idx}">Übernehmen</button>` : ""}</p>`
+      : !r.ok && mount === "move" ? '<p class="muted small">Tipp: Sensor so drehen, dass seine Achsen-Pfeile zu den Druckerachsen passen – am Kopf und am Bett gleich herum.</p>' : "")).join("");
+    box.hidden = false;
+    box.querySelectorAll("[data-axes]").forEach((b) => (b.onclick = async () => {
+      try { await this.setup.applyAxes(+b.dataset.idx, b.dataset.axes); box.hidden = true; this.setShaperMsg("Ausrichtung gespeichert – Klipper startet neu."); }
+      catch (e) { this.setShaperMsg(e.message, "err"); }
+    }));
+  }
+
+  /** Vor der Messung (umgesteckter Sensor): kurz prüfen, ob die Achse ankommt */
+  async quickAxisCheck(chip, axis) {
+    try {
+      const r = await this.axesCheck(chip, axis);
+      const a = r.axes[axis.toLowerCase()];
+      if (a && a.ok) return true;
+      const why = a && a.clear ? `Die ${axis}-Bewegung kommt auf der Sensorachse ${a.sensor_axis.toUpperCase()} an – der Sensor sitzt gedreht.` : `Bei der ${axis}-Bewegung kommt kaum etwas am Sensor an – sitzt er fest an der richtigen Stelle?`;
+      return await this.ask(why + " Die Messung wäre so falsch. Sensor richtig montieren und erneut starten, oder trotzdem messen?", "Trotzdem messen");
+    } catch (e) {
+      return await this.ask(`Einbaulage konnte nicht geprüft werden (${e.message}). Trotzdem messen?`, "Trotzdem messen");
+    }
+  }
+
+  async activateSensor() {
+    try {
+      this.setShaperMsg("Sensor wird aktiviert – Klipper startet neu …");
+      await this.setup.setActive(true);
+      App.toast("Sensor aktiviert");
+    } catch (e) { this.setShaperMsg(e.message, "err"); }
   }
 
   setShaperMsg(text, kind) {
@@ -171,13 +253,22 @@ class Calibration {
     this.renderStatus();
     try {
       if ((App.state.toolhead || {}).homed_axes !== "xyz") { this.setShaperMsg("Referenzfahrt …"); await this.gcode("G28"); }
-      if (mode === "dual") {
+      const m = App.state.monolith || {};
+      const chips = m.accel_chips || ["adxl345"];
+      const mount = mode === "dual" ? "dual" : (m.shaper_mount || "move");
+      if (mount === "dual" || mount === "head") {
+        if (mount === "dual") {
+          if (!(await this.quickAxisCheck(chips[0], "X")) || !(await this.quickAxisCheck(chips[1], "Y"))) throw new Error("Abgebrochen");
+        } else if (!(await this.quickAxisCheck(chips[0], "X")) || !(await this.quickAxisCheck(chips[0], "Y"))) throw new Error("Abgebrochen");
+        this.setShaperMsg("Messe beide Achsen …");
         await this.gcode(`SHAPER_CALIBRATE NAME=${SHAPER_NAME}`);
       } else {
         if (!(await this.ask("Sensor fest am Druckkopf montiert? Dann wird jetzt die X-Achse gemessen.", "X messen"))) throw new Error("Abgebrochen");
+        if (!(await this.quickAxisCheck(chips[0], "X"))) throw new Error("Abgebrochen");
         s.axis = "x";
         await this.gcode(`SHAPER_CALIBRATE AXIS=X NAME=${SHAPER_NAME}`);
-        if (!(await this.ask("X fertig ✓  Jetzt den Sensor fest am Bett montieren (Kabel nicht spannen). Dann wird Y gemessen.", "Y messen"))) throw new Error("Abgebrochen nach X");
+        if (!(await this.ask("X fertig ✓  Jetzt den Sensor fest am Bett montieren – gleich herum wie am Kopf, Kabel nicht spannen. Dann wird Y gemessen.", "Y messen"))) throw new Error("Abgebrochen nach X");
+        if (!(await this.quickAxisCheck(chips[0], "Y"))) throw new Error("Abgebrochen nach X");
         s.axis = "y";
         await this.gcode(`SHAPER_CALIBRATE AXIS=Y NAME=${SHAPER_NAME}`);
       }
@@ -261,12 +352,19 @@ class Calibration {
     const useAccel = this.q("#shaper-use-accel").checked && accel >= 500;
     try {
       if (useAccel) await this.gcode(`MONOLITH_SET_ACCEL ACCEL=${accel}`);
+      // Portabler Sensor: gleich mit abmelden, damit Klipper ohne ihn startet (ein Neustart für beides)
+      const meta = this.setup.meta;
+      const unplug = !!(meta && meta.portable && meta.active);
+      if (unplug) {
+        await App.api.upload(new File([buildShaperCfg(Object.assign({}, meta, { active: false }))], SHAPER_FILE, { type: "text/plain" }), null, "config", "");
+        meta.active = false;
+      }
       this.setShaperMsg("Speichere – Klipper startet kurz neu …");
       await this.gcode("SAVE_CONFIG").catch((e) => {
         if (!/disconnect|shutdown|restart|getrennt/i.test(e.message)) throw e;
       });
       App.toast("Input Shaper gespeichert");
-      this.setShaperMsg("Gespeichert ✓ Klipper startet neu und übernimmt die Werte.", "ok");
+      this.setShaperMsg(unplug ? "Gespeichert ✓ Du kannst den Sensor jetzt abstecken – Klipper startet ohne ihn neu." : "Gespeichert ✓ Klipper startet neu und übernimmt die Werte.", "ok");
       this.q("#shaper-save-row").hidden = true;
       setTimeout(() => this.refresh(), 6000);
     } catch (e) { this.setShaperMsg(e.message, "err"); }

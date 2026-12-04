@@ -729,3 +729,30 @@ main.has-sidenav { display: grid; grid-template-columns: 250px minmax(0, 1fr); g
 .tp-note a { color: var(--text); font-weight: 600; }
 .tp-empty { padding: 14px 16px; color: var(--muted); font-size: .9rem; }
 @media (max-width: 760px) { .top-pop { position: fixed; left: 8px; right: 8px; width: auto; top: 64px; } }
+
+/* ---------------------------------------------------------------- Sensor einrichten (Input Shaper) */
+.shaper-setup-head { justify-content: space-between; flex-wrap: wrap; }
+.shaper-setup-head #shaper-setup-sum { flex: 1; color: var(--muted); }
+.shaper-setup { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 12px; display: grid; gap: 14px; }
+.shaper-setup h3 { margin: 0; font-size: 1rem; }
+.sh-step { display: grid; gap: 8px; }
+.sh-q { margin: 0; font-weight: 600; }
+.sh-sensor { border: 0; border-top: 1px solid var(--line); margin: 0; padding: 12px 0 0; display: grid; gap: 10px; min-width: 0; }
+.sh-sensor legend { font-weight: 600; padding: 0; }
+.choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
+.choice { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); cursor: pointer; background: var(--surface); }
+.choice:hover { border-color: var(--line-strong); }
+.choice.on { border-color: var(--accent); background: var(--accent-soft); }
+.choice input { margin-top: 3px; }
+.choice span { display: grid; gap: 2px; }
+.choice small { color: var(--muted); font-size: .8rem; line-height: 1.35; }
+.shaper-setup .field { display: grid; gap: 4px; font-size: .85rem; color: var(--muted); }
+.shaper-setup .field input, .shaper-setup .field select { color: var(--text); }
+.shaper-setup .field.inline { display: inline-flex; align-items: center; gap: 6px; }
+.shaper-setup .field.inline input { width: 90px; }
+.shaper-setup .form-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.shaper-setup select { max-width: 100%; }
+.sh-adv summary { cursor: pointer; font-size: .85rem; color: var(--muted); }
+.sh-adv input { width: 140px; font-family: var(--mono, monospace); }
+.shaper-axes { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 8px 12px; background: var(--surface-2); }
+.shaper-axes p { margin: 4px 0; }

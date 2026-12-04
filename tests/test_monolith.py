@@ -49,6 +49,91 @@ class FakeGcode:
     def register_command(self, name, func, desc=None):
         self.commands[name] = func
 
+    def run_script_from_command(self, script):
+        self.scripts = getattr(self, "scripts", []) + [script]
+
+
+class SimToolhead:
+    """Simuliert Trapezfahrten; der Sensor sieht die Beschleunigung."""
+    def __init__(self, homed="xyz"):
+        self.pos = [117.5, 117.5, 20.0, 0.0]
+        self.t = 5.0
+        self.accel, self.vel = 3000.0, 300.0
+        self.segments = []            # (t0, Achse, Vorzeichen, Spitzenbeschl., t_acc, t_total)
+        self.homed = homed
+
+    def get_status(self, eventtime):
+        return {"homed_axes": self.homed, "max_velocity": self.vel, "max_accel": self.accel}
+
+    def get_kinematics(self):
+        return types.SimpleNamespace(get_status=lambda e: {"axis_minimum": [0, 0, 0], "axis_maximum": [235, 235, 250]})
+
+    def wait_moves(self):
+        pass
+
+    def dwell(self, d):
+        self.t += d
+
+    def get_last_move_time(self):
+        return self.t
+
+    def get_position(self):
+        return list(self.pos)
+
+    def move(self, target, speed):
+        i = next(k for k in range(3) if abs(target[k] - self.pos[k]) > 1e-9)
+        d = target[i] - self.pos[i]
+        a = self.accel
+        t_acc = speed / a
+        if a * t_acc ** 2 > abs(d):
+            t_acc = (abs(d) / a) ** 0.5
+            total = 2 * t_acc
+        else:
+            total = abs(d) / speed + t_acc
+        self.segments.append((self.t, i, 1 if d > 0 else -1, a, t_acc, total))
+        self.t += total
+        self.pos = list(target)
+
+    def accel_at(self, t):
+        out = [0.0, 0.0, 0.0]
+        for t0, i, sign, a, t_acc, total in self.segments:
+            if t0 <= t < t0 + t_acc:
+                out[i] += sign * a
+            elif t0 + total - t_acc <= t < t0 + total:
+                out[i] -= sign * a
+        return out
+
+
+class SimChip:
+    """Sensor mit eingestelltem axes_map, gedreht eingebaut: raw = R * Druckerbeschleunigung."""
+    def __init__(self, toolhead, mount, axes_map=((0, 1.0), (1, 1.0), (2, 1.0))):
+        self.toolhead, self.mount, self.axes_map = toolhead, mount, list(axes_map)
+
+    def start_internal_client(self):
+        th, chip = self.toolhead, self
+        start = th.t
+
+        class Client:
+            def finish_measurements(self):
+                self.end = th.t
+
+            def has_valid_samples(self):
+                return True
+
+            def get_samples(self):
+                out, t = [], start
+                while t < self.end:
+                    p = th.accel_at(t)
+                    p[2] += 9810.0                     # Schwerkraft zeigt beim Messen "nach oben"
+                    raw = [0.0, 0.0, 0.0]
+                    for printer_axis, (raw_axis, sign) in enumerate(chip.mount):
+                        raw[raw_axis] += sign * p[printer_axis]
+                    mapped = [raw[pos] * sc for pos, sc in chip.axes_map]
+                    out.append((t, mapped[0], mapped[1], mapped[2]))
+                    t += 1 / 3200.0
+                return out
+        return Client()
+
 
 class FakeReactor:
     def monotonic(self):
@@ -96,8 +181,15 @@ class FakeConfig:
 
 
 class FakeGcmd:
-    def __init__(self):
+    def __init__(self, params=None):
         self.output = []
+        self.params = params or {}
+
+    def get(self, key, default=None):
+        return self.params.get(key, default)
+
+    def error(self, msg):
+        return RuntimeError(msg)
 
     def respond_info(self, msg):
         self.output.append(msg)
@@ -211,6 +303,83 @@ class MonolithTest(unittest.TestCase):
         gcode.commands["MONOLITH_INFO"](gcmd)
         self.assertIn("SN-1", gcmd.output[0])
         self.assertIn("220 x 220", gcmd.output[0])
+
+
+
+class AxesTest(unittest.TestCase):
+    """Einbaulage: welche Sensorachse sieht welche Druckerachse?"""
+    IDENT = [(0, 1.0), (1, 1.0), (2, 1.0)]
+
+    def test_correct_mount(self):
+        r = monolith.analyze_axes({"x": [3000, 40, -20], "y": [60, 2900, 10]}, [50, -80, 9800], self.IDENT)
+        self.assertTrue(r["ok"])
+        self.assertEqual(r["proposed"], "x,y,z")
+
+    def test_rotated_sensor(self):
+        # Sensor um 90° gedreht und auf dem Kopf: X kommt auf -Y an, Y auf X, Schwerkraft auf -Z
+        r = monolith.analyze_axes({"x": [30, -3000, 20], "y": [2900, 50, 10]}, [50, -80, -9800], self.IDENT)
+        self.assertFalse(r["ok"])
+        self.assertEqual(r["axes"]["x"]["sensor_axis"], "y")
+        self.assertEqual(r["proposed"], "-y,x,-z")
+
+    def test_respects_current_map(self):
+        cur = [(1, -1.0), (0, 1.0), (2, -1.0)]          # axes_map: -y,x,-z
+        # nach der Umrechnung schon richtig: Bewegung X erscheint auf X
+        r = monolith.analyze_axes({"x": [3000, 10, 5], "y": [20, 2800, 0]}, [0, 0, 9800], cur)
+        self.assertTrue(r["ok"])
+        self.assertEqual(r["proposed"], "-y,x,-z")
+
+    def test_unclear_signal(self):
+        r = monolith.analyze_axes({"x": [900, 800, 10]}, None, self.IDENT)
+        self.assertFalse(r["ok"])
+        self.assertIsNone(r["proposed"])
+
+    def test_windows_and_mean(self):
+        a0, a1, d0, d1 = monolith.move_windows(10.0, 40.0, 150.0, 1500.0)
+        self.assertAlmostEqual(a0, 10.01)
+        self.assertAlmostEqual(a1, 10.09)
+        self.assertAlmostEqual(d1, 10.0 + 40 / 150 + 0.1 - 0.01)
+        samples = [(10 + i / 1000.0, 1500.0 if i < 100 else 0.0, 0.0, 9800.0) for i in range(300)]
+        m = monolith.window_mean(samples, a0, a1)
+        self.assertAlmostEqual(m[0], 1500.0)
+        self.assertIsNone(monolith.window_mean(samples, 20, 21))
+
+    def run_check(self, mount, axes_map=None, homed="xyz"):
+        th = SimToolhead(homed)
+        chip = SimChip(th, mount, axes_map or self.IDENT)
+        mod, gcode = build({})
+        mod.printer.objects.update({"toolhead": th, "adxl345": chip})
+        gcmd = FakeGcmd({"CHIP": "adxl345", "AXES": "XY"})
+        gcode.commands["MONOLITH_ACCEL_AXES"](gcmd)
+        return mod.get_status(0)["axes_check"], gcode
+
+    def test_command_simulated_correct(self):
+        res, gcode = self.run_check([(0, 1), (1, 1), (2, 1)])
+        self.assertTrue(res["ok"], res)
+        self.assertEqual(res["proposed"], "x,y,z")
+        self.assertEqual(gcode.scripts[-1], "SET_VELOCITY_LIMIT ACCEL=3000")   # wieder zurückgesetzt
+
+    def test_command_simulated_rotated(self):
+        # Druckerachse X -> Sensor -Y, Y -> Sensor X, Z -> Sensor -Z
+        res, _ = self.run_check([(1, -1), (0, 1), (2, -1)])
+        self.assertFalse(res["ok"])
+        self.assertEqual(res["proposed"], "-y,x,-z")
+        # mit dem Vorschlag eingestellt ist alles richtig
+        res, _ = self.run_check([(1, -1), (0, 1), (2, -1)], axes_map=[(1, -1.0), (0, 1.0), (2, -1.0)])
+        self.assertTrue(res["ok"], res)
+
+    def test_command_needs_homing(self):
+        with self.assertRaises(Exception):
+            self.run_check([(0, 1), (1, 1), (2, 1)], homed="")
+
+    def test_detect_mount(self):
+        cfg = FakeConfig(None, {}, {"printer": {"kinematics": "corexy"}})
+        self.assertEqual(monolith.detect_mount(cfg, "single"), "head")
+        cfg = FakeConfig(None, {}, {"printer": {"kinematics": "cartesian"}})
+        self.assertEqual(monolith.detect_mount(cfg, "single"), "move")
+        cfg = FakeConfig(None, {}, {"printer": {"kinematics": "cartesian"}, "gcode_macro _MONOLITH_SHAPER": {"variable_mount": "\"head\""}})
+        self.assertEqual(monolith.detect_mount(cfg, "single"), "head")
+        self.assertEqual(monolith.detect_mount(cfg, "dual"), "dual")
 
 
 if __name__ == "__main__":

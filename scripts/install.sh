@@ -93,6 +93,7 @@ fi
 if [ "$MONOLITH_IMAGE" = "1" ] || grep -qi raspberry /proc/device-tree/model 2>/dev/null; then
   log "Raspberry Pi erkannt: SPI und Klipper-Host-MCU (für ADXL345 am Pi)"
   sudo raspi-config nonint do_spi 0 || true
+  sudo raspi-config nonint do_i2c 0 || true     # für MPU-6050/9250 am Pi
   (
     cd "$HOME/klipper"
     printf 'CONFIG_MACH_LINUX=y\n' > /tmp/monolith-hostmcu.config

@@ -528,6 +528,12 @@
           <span id="shaper-mode" class="pill">–</span>
         </div>
         <p id="shaper-mode-text" class="muted small">–</p>
+        <div class="row tight shaper-setup-head">
+          <span id="shaper-setup-sum" class="small"></span>
+          <button class="btn btn-small" id="shaper-activate" hidden>Sensor anstecken und aktivieren</button>
+          <button class="btn btn-small" id="shaper-setup-btn">Sensor einrichten</button>
+        </div>
+        <div id="shaper-setup" class="shaper-setup" hidden></div>
         <div class="tiles">
           <div class="tile"><span class="label">X-Achse</span><span class="tile-value small-value" id="shaper-cur-x">–</span></div>
           <div class="tile"><span class="label">Y-Achse</span><span class="tile-value small-value" id="shaper-cur-y">–</span></div>
@@ -540,6 +546,7 @@
         </div>
         <div class="progress" id="shaper-progress" hidden><div></div></div>
         <p id="shaper-msg" class="muted small"></p>
+        <div id="shaper-axes" class="shaper-axes small" hidden></div>
         <div id="shaper-prompt" class="prompt" hidden>
           <p></p>
           <div class="row tight"><button class="btn btn-primary" data-ok>Weiter</button><button class="btn" data-cancel>Abbrechen</button></div>
@@ -910,6 +917,7 @@
 
   <script src="chart.js"></script>
   <script src="pa_pattern.js"></script>
+  <script src="shaper_setup.js"></script>
   <script src="calib.js"></script>
   <script src="meshmap.js"></script>
   <script src="meshplan.js"></script>

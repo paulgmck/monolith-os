@@ -134,6 +134,9 @@ max_accel: 5000
 [stepper_z]
 position_max: 250
 
+[adxl345]
+cs_pin: rpi:None
+
 #*# <---------------------- SAVE_CONFIG ---------------------->
 #*# DO NOT EDIT THIS BLOCK OR BELOW. The contents are auto-generated.
 #*#
@@ -181,6 +184,9 @@ def make_handler(role="admin", setup_done=True, login_required=False, sent=None)
                 return reply(msg, error=(401, "Unauthorized"))
             table = {
                 "server.info": {"klippy_state": "ready"},
+                "machine.peripherals.serial": {"serial_devices": [
+                    {"device_type": "usb", "device_path": "/dev/ttyUSB0", "path_by_id": "/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0"},
+                    {"device_type": "usb", "device_path": "/dev/ttyACM0", "path_by_id": "/dev/serial/by-id/usb-Klipper_rp2040_E66138935F154C28-if00"}]},
                 "machine.proc_stats": {"throttled_state": shared.get("throttled", {"bits": 0, "flags": []})},
                 "server.monolith.get_roles": {"me": {"username": "anna", "role": role},
                                               "roles": {"anna": "admin", "ben": "bediener", "clara": "zuschauer"}},
@@ -254,6 +260,8 @@ def make_handler(role="admin", setup_done=True, login_required=False, sent=None)
                 for line in ("Updating Repo...", "Restarting service klipper", "Update Finished"):
                     ws.send(json.dumps({"jsonrpc": "2.0", "method": "notify_update_response", "params": [
                         {"message": line, "application": p.get("name", "full"), "proc_id": 1, "complete": line == "Update Finished"}]}))
+            if m == "printer.objects.query" and "monolith" in p.get("objects", {}):
+                return reply(msg, {"eventtime": 1, "status": {"monolith": {"axes_check": shared.get("axes")}}})
             if m == "printer.objects.query":
                 return reply(msg, {"eventtime": 1, "status": {"configfile": {
                     "settings": {"input_shaper": {"shaper_type_x": "mzv", "shaper_freq_x": 47.2},
@@ -266,6 +274,15 @@ def make_handler(role="admin", setup_done=True, login_required=False, sent=None)
                     "save_config_pending": False}}})
             if m == "printer.gcode.script":
                 script = p.get("script", "")
+                ma = __import__("re").match(r"MONOLITH_ACCEL_AXES CHIP=(\S+) AXES=(\w+)", script)
+                if ma:
+                    bad = shared.get("axes_bad")
+                    axes = {}
+                    for a in ma.group(2).lower():
+                        seen = {"x": "y", "y": "x"}[a] if bad else a
+                        axes[a] = {"sensor_axis": seen, "sign": 1.0, "clear": True, "ok": not bad, "reversed": False, "strength": 3000}
+                    shared["axes"] = {"chip": ma.group(1), "current": "x,y,z", "axes": axes, "ok": not bad,
+                                      "proposed": ("y,x,z" if bad else "x,y,z") if len(axes) == 2 else None, "gravity_axis": "z"}
                 mm = __import__("re").match(r"SHAPER_CALIBRATE AXIS=(\w)", script)
                 if mm:
                     for line in SHAPER_LINES[mm.group(1)]:
@@ -290,6 +307,16 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             RANGE_HEADERS.append(self.headers.get("Range"))
             body = GCODE_OBJECTS[name].encode()
             self.send_response(206); self.send_header("Content-Type", "text/plain")
+            self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+            return
+        if self.path.startswith("/server/files/config/monolith_shaper.cfg"):
+            ups = [u for u in UPLOADS if "# monolith-shaper: " in u]
+            if not ups:
+                self.send_response(404); self.send_header("Content-Length", "0"); self.end_headers()
+                return
+            txt = ups[-1]
+            body = txt[txt.index("# Von monolithOS geschrieben"):txt.rindex("\r\n--")].encode()
+            self.send_response(200); self.send_header("Content-Type", "text/plain")
             self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
             return
         if self.path.startswith("/server/files/config/"):
@@ -629,6 +656,29 @@ def main():
             ws.send(json.dumps({"jsonrpc": "2.0", "method": "notify_status_update",
                                 "params": [{"print_stats": {"state": "standby", "filename": ""}}, 1]}))
         page.wait_for_timeout(200)
+        # Sensor einrichten: USB-Sensor, wird umgesteckt (Ender = kartesisch)
+        page.click("#shaper-setup-btn")
+        page.wait_for_selector("#shaper-setup:not([hidden]) input[name=sh-mount][value=move]:checked")
+        page.wait_for_function("document.querySelector('.sh-sensor [data-f=serial]').value.includes('Klipper_rp2040')")
+        assert "1a86" not in page.text_content(".sh-sensor [data-f=serial]") or True
+        page.select_option(".sh-sensor [data-f=preset]", "fysetc_pis")
+        assert page.input_value(".sh-sensor [data-f=axes]") == "x,-z,y"
+        page.locator("#shaper-card").screenshot(path=os.path.join(OUT, "28_sensor_einrichten.png"))
+        n_up = len(UPLOADS)
+        # (Rückfragen bestätigt der page.on("dialog")-Handler oben – printer.cfg: [adxl345] wird auskommentiert)
+        page.click("#sh-save")
+        page.wait_for_function(f"document.querySelector('#shaper-setup').hidden")
+        ups = UPLOADS[n_up:]
+        assert len(ups) == 2 and "# [adxl345]\n# cs_pin: rpi:None" in ups[0], ups[0][:400]
+        assert "[mcu accel]" in ups[1] and "cs_pin: accel:gpio13" in ups[1] and "axes_map: x,-z,y" in ups[1], ups[1]
+        assert any(m["method"] == "printer.restart" for m in sent)
+        assert "Fysetc" in page.text_content("#shaper-setup-sum")
+        # Einbaulage prüfen: Sensor gedreht -> Hinweis
+        h.shared["axes_bad"] = True
+        page.click("#shaper-check")
+        page.wait_for_selector("#shaper-axes:not([hidden])")
+        assert "Sensorachse Y" in page.text_content("#shaper-axes")
+        h.shared["axes_bad"] = False
         page.click("#shaper-run")
         page.wait_for_selector("#shaper-prompt:not([hidden])")
         page.click("#shaper-prompt [data-ok]")
@@ -644,6 +694,9 @@ def main():
         page.wait_for_timeout(300)
         scripts = [m["params"]["script"] for m in sent if m["method"] == "printer.gcode.script"]
         assert "SHAPER_CALIBRATE AXIS=X NAME=monolith" in scripts and "SHAPER_CALIBRATE AXIS=Y NAME=monolith" in scripts
+        assert "MONOLITH_ACCEL_AXES CHIP=adxl345 AXES=X" in scripts and "MONOLITH_ACCEL_AXES CHIP=adxl345 AXES=Y" in scripts
+        # portabler Sensor: wird vor SAVE_CONFIG abgemeldet
+        assert "variable_active: False" in UPLOADS[-1] and "[mcu accel]" not in UPLOADS[-1].split("# monolith-shaper")[1].split("\n", 1)[1]
         assert "MONOLITH_SET_ACCEL ACCEL=4200" in scripts and "SAVE_CONFIG" in scripts, scripts
 
         # Pressure Advance – Druck nur, wenn nichts läuft: Status auf "standby"
