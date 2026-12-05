@@ -22,7 +22,7 @@ jobs:
     container: debian:bookworm
     steps:
       - name: Werkzeuge
-        run: apt-get update -q && apt-get install -y -q git make python3 gcc-arm-none-eabi libnewlib-arm-none-eabi binutils-arm-none-eabi
+        run: apt-get update -q && apt-get install -y -q git make python3 cpp gcc gcc-arm-none-eabi libnewlib-arm-none-eabi binutils-arm-none-eabi
       - name: Klipper holen
         run: git clone -q https://github.com/Klipper3d/klipper.git klipper && git config --global --add safe.directory "$PWD/klipper"
       - name: Bauen
