@@ -320,7 +320,10 @@ class Calibration {
       const chartEl = div.querySelector(".spectrum");
       try {
         const csv = await this.loadCsv(axis);
-        const col = csv.shapers.find((c) => c.name === rec.name) || csv.shapers[0];
+        // Wirkung des Shapers selbst berechnen – die Shaper-Spalten in Klippers CSV
+        // liegen auf einem anderen Frequenzraster (siehe shaper_math.js)
+        const gain = shaperResponse(rec.name, rec.freq, csv.freq);
+        const col = gain ? { values: gain } : null;
         const peak = Math.max(...csv.psd) || 1;
         const raw = csv.psd.map((v) => (v / peak) * 100);   // relativ in %
         chartEl.hidden = false;
