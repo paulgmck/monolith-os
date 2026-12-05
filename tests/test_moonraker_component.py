@@ -191,6 +191,20 @@ class FirmwareTest(unittest.TestCase):
         self.assertEqual(comp.firmware_filename(comp.firmware_preset("skr_mini_e3_v3")), "firmware.bin")
         self.assertEqual(comp.firmware_filename(comp.firmware_preset("rp2040_usb")), "klipper.uf2")
 
+    def test_result_and_flash(self):
+        neo = comp.firmware_preset("creality_422")
+        self.assertEqual(comp.firmware_result(neo, False, {"klipper.bin", "klipper.elf"}), ("klipper.bin", "sd_unique"))
+        # eigene Einstellungen unter der Creality-Vorlage, aber RP2040 gebaut
+        self.assertEqual(comp.firmware_result(neo, True, {"klipper.uf2", "klipper.elf"}), ("klipper.uf2", "uf2"))
+        self.assertEqual(comp.firmware_result(neo, True, {"klipper.bin"}), ("klipper.bin", "sd_unique"))
+        self.assertEqual(comp.firmware_result(None, True, {"klipper.bin"}), ("klipper.bin", "sd_firmware"))
+        self.assertEqual(comp.firmware_filename({"output": "klipper.uf2", "flash": "uf2"}), "klipper.uf2")
+
+    def test_error_hint(self):
+        log = ["== Bauen ==", "  Compiling out/src/sched.o", "make: arm-none-eabi-gcc: No such file or directory"]
+        self.assertIn("sudo apt install gcc-arm-none-eabi", comp.firmware_error_hint(log, "Schritt fehlgeschlagen"))
+        self.assertEqual(comp.firmware_error_hint(["foo"], "x"), "x")
+
     def test_admin_only(self):
         self.assertIsNotNone(comp.decide("bediener", "/server/monolith/firmware", "POST", {}))
         self.assertIsNotNone(comp.decide("zuschauer", "/server/monolith/firmware", "GET", {}))

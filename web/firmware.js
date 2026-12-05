@@ -106,7 +106,7 @@ class Firmware {
         <span class="pill ${old ? "pill-warn" : "pill-ok"}">${old ? "älter als Klipper" : "passt"}</span></li>`;
     }).join("");
     const done = st.state === "done" && st.file;
-    const doneFlash = (this.presets.find((x) => x.id === st.preset) || {}).flash || "sd_firmware";
+    const doneFlash = st.flash || (this.presets.find((x) => x.id === st.preset) || {}).flash || "sd_firmware";
     body.innerHTML = `
       ${this.mcus.length ? `<ul class="fw-mcus">${mcuRows}</ul>
         <p class="muted small">Klipper auf dem Pi: <span class="mono">${escapeHtml(this.hostVersion || "–")}</span>.

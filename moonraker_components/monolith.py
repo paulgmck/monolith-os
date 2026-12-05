@@ -36,6 +36,7 @@ import logging
 import os
 import pathlib
 import re
+import shlex
 import shutil
 import tempfile
 import time
@@ -190,6 +191,36 @@ def firmware_filename(preset, now=None):
     if flash == "uf2":
         return "klipper.uf2"
     return "firmware" + ext
+
+
+def firmware_result(preset, custom, existing):
+    """Welche Datei ist das Ergebnis, und wie kommt sie aufs Board?
+    existing: Dateinamen im out-Ordner. Bei eigenen Einstellungen kann der
+    Prozessor ein anderer sein als in der Vorlage (z. B. RP2040 -> .uf2)."""
+    output = "klipper.uf2" if "klipper.uf2" in existing else "klipper.bin"
+    if preset and not custom:
+        output = preset["output"]
+        flash = preset["flash"]
+    elif output.endswith(".uf2"):
+        flash = "uf2"
+    elif preset and preset["output"].endswith(".bin"):
+        flash = preset["flash"]
+    else:
+        flash = "sd_firmware"
+    return output, flash
+
+
+def firmware_error_hint(log_lines, error):
+    """Verständliche Meldung für häufige Ursachen."""
+    text = "\n".join(log_lines[-80:])
+    for tool, pkg in (("arm-none-eabi-gcc", "gcc-arm-none-eabi binutils-arm-none-eabi libnewlib-arm-none-eabi"),
+                      ("avr-gcc", "gcc-avr avr-libc binutils-avr")):
+        if tool in text and re.search(r"not found|No such file|nicht gefunden", text):
+            return ("Der Compiler für dieses Board fehlt (%s). Im monolithOS-Image ist er dabei; "
+                    "sonst per SSH installieren: sudo apt install %s" % (tool, pkg))
+    if "No space left" in text:
+        return "Die SD-Karte des Pi ist voll."
+    return error
 
 
 class RoleStore:
@@ -591,6 +622,10 @@ class MonolithComponent:
                 raise self.server.error("Es wird schon gebaut", 409)
             preset = firmware_preset(web_request.get_str("preset", ""))
             lines = web_request.get("config", None)
+            if isinstance(lines, str):
+                lines = lines.split("\n")
+            if lines is not None and not isinstance(lines, list):
+                raise self.server.error("config muss eine Liste von Zeilen sein", 400)
             if preset is None and not lines:
                 raise self.server.error("Unbekannte Vorlage", 400)
             try:
@@ -601,6 +636,8 @@ class MonolithComponent:
                 raise self.server.error("Nicht während eines Drucks – das Bauen bremst den Pi aus.", 409)
             if not (self.klipper_path / "Makefile").exists():
                 raise self.server.error("Klipper-Quellen nicht gefunden (%s)" % self.klipper_path, 500)
+            if self.fw["state"] == "building":          # zweiter Klick während der Prüfung oben
+                raise self.server.error("Es wird schon gebaut", 409)
             pid = preset["id"] if preset else "eigene"
             self.fw = {"state": "building", "preset": pid, "log": [], "file": None, "size": 0,
                        "time": time.time(), "custom": bool(lines)}
@@ -638,7 +675,7 @@ class MonolithComponent:
         try:
             self.fw_dir.mkdir(parents=True, exist_ok=True)
             cfg.write_text(text)
-            base = "make KCONFIG_CONFIG=%s OUT=%s/" % (cfg, out)
+            base = "make KCONFIG_CONFIG=%s OUT=%s" % (shlex.quote(str(cfg)), shlex.quote(str(out) + "/"))
             jobs = max(1, min(4, os.cpu_count() or 1))
             steps = [("Aufräumen", base + " clean"),
                      ("Einstellungen", base + " olddefconfig"),
@@ -651,19 +688,20 @@ class MonolithComponent:
                     cwd=str(self.klipper_path))
                 if not await scmd.run(timeout=1200.0, verbose=True, log_complete=False):
                     raise RuntimeError("Schritt „%s“ fehlgeschlagen" % title)
-            output = (preset or {}).get("output") or ("klipper.uf2" if (out / "klipper.uf2").exists() else "klipper.bin")
+            existing = {p.name for p in out.iterdir()} if out.is_dir() else set()
+            output, flash = firmware_result(preset, self.fw.get("custom"), existing)
             src = out / output
             if not src.exists():
                 raise RuntimeError("Ergebnis %s fehlt" % output)
             for old in self.fw_download.glob("*"):
                 old.unlink()
-            name = firmware_filename(preset or {"output": output, "flash": "sd_firmware"})
+            name = firmware_filename({"output": output, "flash": flash})
             shutil.copyfile(src, self.fw_download / name)
-            self.fw.update(file=name, size=src.stat().st_size)
+            self.fw.update(file=name, size=src.stat().st_size, flash=flash)
             ok = True
         except Exception as e:
             logging.exception("MonolithONE: Firmware-Bau fehlgeschlagen")
-            self.fw["error"] = str(e)
+            self.fw["error"] = firmware_error_hint(self.fw["log"], str(e))
         self.fw["state"] = "done" if ok else "error"
         self._fw_log("== Fertig: %s ==" % self.fw["file"] if ok else "== Fehler: %s ==" % self.fw.get("error"))
 
