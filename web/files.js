@@ -103,7 +103,9 @@ function renderFiles(dirs) {
       pr.className = "btn btn-small btn-primary"; pr.textContent = "Drucken"; pr.dataset.print = rel;
       pr.onclick = () => run(async () => { if (await printCtl.confirmPrint(rel)) await App.api.call("printer.print.start", { filename: rel }); });
       const del = document.createElement("button");
-      del.className = "btn btn-small"; del.textContent = "Löschen";
+      // als kleines Symbol – drei Textknöpfe passen nicht in eine schmale Karte
+      del.className = "btn btn-small btn-icon"; del.title = "Löschen"; del.setAttribute("aria-label", `„${f.filename}“ löschen`);
+      del.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>';
       del.onclick = () => {
         if (!confirm(`„${f.filename}“ löschen?`)) return;
         run(async () => { await App.api.call("server.files.delete_file", { path: "gcodes/" + rel }); loadFiles(); });

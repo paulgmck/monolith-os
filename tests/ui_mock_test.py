@@ -501,6 +501,10 @@ def main():
         assert page.locator("#files .file-dir").count() == 1          # .thumbs ausgeblendet
         assert "1:47:00" in page.text_content("#files")
         page.screenshot(path=os.path.join(OUT, "14_dateien.png"), full_page=True)
+        # Knöpfe der Dateikarte passen in die Karte (Löschen ist ein Symbol)
+        over = page.evaluate("[...document.querySelectorAll('#files .file-card:not(.file-dir)')].filter(c => [...c.querySelectorAll('.file-actions .btn')].some(b => b.getBoundingClientRect().right > c.getBoundingClientRect().right - 1)).length")
+        assert over == 0, over
+        page.locator("#files .file-card:not(.file-dir) >> nth=0").screenshot(path=os.path.join(OUT, "40_dateikarte.png"))
         # Warteschlange: zwei Dateien einreihen
         cards = page.locator("#files .file-card:not(.file-dir)")
         cards.nth(0).locator("text=Einreihen").click()
@@ -777,6 +781,19 @@ def main():
         page.wait_for_timeout(400)
         page.screenshot(path=os.path.join(OUT, "35_firmware_mobil.png"))
         assert not wide, wide
+        page.close()
+
+        # 3c) Großer Bildschirm: Inhalt bleibt begrenzt breit und mittig
+        h, sent = make_handler("admin")
+        page, errors = new_page(b, h, viewport={"width": 2560, "height": 1080})
+        page.goto(url)
+        page.wait_for_function("document.querySelector('#print-file').textContent.includes('halterung')", timeout=15000)
+        w = page.evaluate("document.querySelector('.main-col').getBoundingClientRect().width")
+        assert w <= 1480, w
+        page.screenshot(path=os.path.join(OUT, "38_breitbild_uebersicht.png"))
+        page.evaluate("showTab('settings-startseq')")
+        page.wait_for_timeout(400)
+        page.screenshot(path=os.path.join(OUT, "39_breitbild_einstellungen.png"))
         page.close()
 
         # 4) Anmeldung erforderlich, Handy
