@@ -145,7 +145,8 @@ gcode:
                  W("x", "100") + W("y", "100") + W("z", "2") +
                  "M600\n" + W("reason", "filament_change") + "RESUME\n" +
                  "SET_GCODE_OFFSET Z_ADJUST=-0.05 MOVE=1\n" + W("zoff", "-0.05") +
-                 "PRINT_START MATERIAL=PLA+\n" + W("material", "pla") + W("target", "210") + "PRINT_END\n"
+                 "MONOLITH_SET_PA MATERIAL=PLA+ VALUE=0.033\n"
+                 "PRINT_START MATERIAL=PLA+\n" + W("material", "pla") + W("target", "210") + W("pa", "0.033") + "PRINT_END\n"
                  # anderer Makro-Name und Parameter aus Slicer-Profilen
                  "START_PRINT BED_TEMP=70 EXTRUDER_TEMP=230 FILAMENT_TYPE=PETG\n" + W("target", "230") + W("bed", "70")
                  + W("material", "petg") + "END_PRINT\n" +
@@ -183,7 +184,14 @@ gcode:
                   "MONOLITH_SET_MESH MODE=full MARGIN=8\nPRINT_START MATERIAL=PLA;PETG\n_ERWARTE_NETZ ART=default\nPRINT_END\n"
                   "MONOLITH_SET_MESH MODE=adaptive MARGIN=6\nPRINT_START MESH=off\n_ERWARTE_NETZ ART=keins\nPRINT_END\n")
     pa_check = pa.replace("M83 ; relative Extrusion", "_ERWARTE_NETZ ART=adaptiv\nM83 ; relative Extrusion", 1)
+    # Parken ganz oben mit Z-Offset (Babystep): darf nicht über die Achsgrenze fahren,
+    # und die Heizungen müssen in jedem Fall aus sein
+    park_top = ("BED_MESH_CLEAR\nG28\nM104 S200\nM140 S60\nSET_GCODE_OFFSET Z=0.5\nG1 X100 Y100 Z249 F600\nPRINT_END\n"
+                + W("target", "0") + W("bed", "0") +
+                "G28\nSET_GCODE_OFFSET Z=0.5\nG1 X100 Y100 Z249 F600\nPAUSE\n" + W("paused", "1") + "CANCEL_PRINT\n" + W("target", "0")
+                + "G28\nSET_GCODE_OFFSET X=3 Y=2\nG1 X100 Y100 Z5 F6000\nPRINT_END\n")
     cases = [
+        ("neo_park_oben", neo_t, park_top),
         ("neo_netz_modi", neo_t, mesh_modes),
         ("neo_netz_adaptiv", neo_t, pa_check),
         ("neo_material_pause", neo_t, materials),
