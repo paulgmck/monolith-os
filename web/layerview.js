@@ -37,7 +37,18 @@ class LayerView {
     const file = ps.filename || "";
     this.card.hidden = !file;
     if (!file) return;
-    if (file !== this.file) this.load(file);
+    // Erst laden, wenn die Karte wirklich zu sehen ist (spart Download und Speicher am Handy)
+    const visible = !this.card.classList.contains("widget-hidden") && !this.card.closest(".tab[hidden]");
+    if (file !== this.file && visible) this.load(file);
+    if (!visible) return;
+    // höchstens zweimal pro Sekunde neu zeichnen
+    const now = Date.now();
+    if (now - (this.lastDraw || 0) < 500) {
+      clearTimeout(this.drawTimer);
+      this.drawTimer = setTimeout(() => this.update(), 520 - (now - this.lastDraw));
+      return;
+    }
+    this.lastDraw = now;
     this.draw(false);
   }
 

@@ -4,7 +4,7 @@
  * kann, was schon gedruckt ist. Unter Node testbar (tests/test_gcode_layers.js). */
 "use strict";
 
-const MAX_SEGMENTS = 3000000;          // ~60 MB Speicher – größere Dateien werden ausgedünnt
+const MAX_SEGMENTS = 2000000;          // ~40 MB Speicher; was darüber liegt, wird nicht mehr gezeichnet
 
 class GcodeLayers {
   constructor() {

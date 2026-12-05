@@ -10,7 +10,8 @@ class PrintQueue {
     this.items = [];          // [{id, filename, added, est}]
     this.loaded = false;
     this.key = "";
-    this.saving = false;
+    this.starting = false;
+    this.thumbs = new Map();  // Dateiname -> Promise<URL|null>
   }
 
   q(sel) { return document.querySelector(sel); }
@@ -34,44 +35,54 @@ class PrintQueue {
     } catch (e) { App.toast("Warteschlange nicht gespeichert: " + e.message, true); }
   }
 
-  async add(filename) {
+  /** Frisch laden, ändern, speichern – damit zwei Geräte sich nicht gegenseitig überschreiben */
+  async mutate(fn) {
     await this.load();
+    if (fn(this.items) === false) return;
+    await this.save();
+  }
+
+  async add(filename) {
     let est = 0;
     try { est = (await App.api.call("server.files.metadata", { filename })).estimated_time || 0; } catch (e) { /* egal */ }
-    this.items.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), filename, added: Date.now() / 1000, est });
-    await this.save();
+    await this.mutate((items) => { items.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), filename, added: Date.now() / 1000, est }); });
     App.toast(`„${filename.split("/").pop()}“ eingereiht (Platz ${this.items.length})`);
   }
 
   move(id, dir) {
-    const i = this.items.findIndex((x) => x.id === id), j = i + dir;
-    if (i < 0 || j < 0 || j >= this.items.length) return;
-    [this.items[i], this.items[j]] = [this.items[j], this.items[i]];
-    this.save();
+    return this.mutate((items) => {
+      const i = items.findIndex((x) => x.id === id), j = i + dir;
+      if (i < 0 || j < 0 || j >= items.length) return false;
+      [items[i], items[j]] = [items[j], items[i]];
+    });
   }
 
-  remove(id) { this.items = this.items.filter((x) => x.id !== id); this.save(); }
+  remove(id) { return this.mutate((items) => { const n = items.length; this.items = items.filter((x) => x.id !== id); return this.items.length !== n; }); }
 
-  clear() { if (confirm("Warteschlange leeren?")) { this.items = []; this.save(); } }
+  clear() { if (confirm("Warteschlange leeren?")) this.mutate(() => { this.items = []; }); }
 
   printState() { return (App.state.print_stats || {}).state || ""; }
 
   idle() { return ["standby", "complete", "cancelled", "error", ""].includes(this.printState()) && (App.state.webhooks || {}).state === "ready"; }
 
   async startNext() {
-    await this.load();
-    const next = this.items[0];
-    if (!next) return;
-    if (!this.idle()) { App.toast("Es läuft noch ein Druck", true); return; }
-    if (!(await printCtl.confirmPrint(next.filename))) return;
+    if (this.starting) return;           // Doppelklick
+    this.starting = true;
     try {
-      await App.api.call("printer.print.start", { filename: next.filename });
-      this.items = this.items.filter((x) => x.id !== next.id);
-      await this.save();
-    } catch (e) {
-      App.toast(/not found|nicht gefunden|does not exist/i.test(e.message) ? `„${next.filename}“ gibt es nicht mehr – aus der Warteschlange genommen` : e.message, true);
-      if (/not found|nicht gefunden|does not exist/i.test(e.message)) { this.items.shift(); this.save(); }
-    }
+      await this.load();
+      const next = this.items[0];
+      if (!next) return;
+      if (!this.idle()) { App.toast("Es läuft noch ein Druck", true); return; }
+      if (!(await printCtl.confirmPrint(next.filename))) return;
+      try {
+        await App.api.call("printer.print.start", { filename: next.filename });
+        await this.mutate(() => { this.items = this.items.filter((x) => x.id !== next.id); });
+      } catch (e) {
+        const gone = /not found|nicht gefunden|does not exist/i.test(e.message);
+        App.toast(gone ? `„${next.filename}“ gibt es nicht mehr – aus der Warteschlange genommen` : e.message, true);
+        if (gone) await this.mutate(() => { this.items = this.items.filter((x) => x.id !== next.id); });
+      }
+    } finally { this.starting = false; }
   }
 
   render() {
@@ -122,12 +133,16 @@ class PrintQueue {
   }
 
   async thumb(el, filename) {
-    try {
-      const meta = await App.api.call("server.files.metadata", { filename });
-      const t = bestThumb(meta);
-      if (!t) return;
-      const dir = filename.includes("/") ? filename.slice(0, filename.lastIndexOf("/")) : "";
-      el.innerHTML = `<img alt="" src="${await thumbUrl(thumbPathFor(dir, t))}">`;
-    } catch (e) { /* ohne Vorschau */ }
+    if (!this.thumbs.has(filename)) {
+      this.thumbs.set(filename, (async () => {
+        const meta = await App.api.call("server.files.metadata", { filename });
+        const t = bestThumb(meta);
+        if (!t) return null;
+        const dir = filename.includes("/") ? filename.slice(0, filename.lastIndexOf("/")) : "";
+        return thumbUrl(thumbPathFor(dir, t));
+      })().catch(() => null));
+    }
+    const url = await this.thumbs.get(filename);
+    if (url && el.isConnected) el.innerHTML = `<img alt="" src="${url}">`;
   }
 }

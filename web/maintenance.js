@@ -57,7 +57,10 @@ class Maintenance {
       // Erster Start: alle Intervalle beginnen jetzt
       const now = Date.now() / 1000;
       this.items = MAINT_DEFAULTS.map((d) => Object.assign({}, d, { last_h: this.hours, last_t: now }));
-      this.fresh = true;
+      // gleich speichern – sonst beginnen die Tage-Intervalle bei jedem Laden von vorn
+      if (App.can("bediener")) {
+        App.api.call("server.database.post_item", { namespace: "monolith_user", key: MAINT_KEY, value: { v: 1, items: this.items } }).catch(() => {});
+      }
     }
     this.loaded = true;
     this.render();
@@ -65,7 +68,6 @@ class Maintenance {
   }
 
   async save() {
-    this.fresh = false;
     try {
       await App.api.call("server.database.post_item", { namespace: "monolith_user", key: MAINT_KEY, value: { v: 1, items: this.items } });
     } catch (e) { App.toast("Nicht gespeichert: " + e.message, true); }
