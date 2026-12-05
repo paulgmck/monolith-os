@@ -109,7 +109,7 @@ class Firmware {
     const doneFlash = st.flash || (this.presets.find((x) => x.id === st.preset) || {}).flash || "sd_firmware";
     body.innerHTML = `
       ${this.mcus.length ? `<ul class="fw-mcus">${mcuRows}</ul>
-        <p class="muted small">Klipper auf dem Pi: <span class="mono">${escapeHtml(this.hostVersion || "–")}</span>.
+        <p class="muted small">Klipper auf dem Pi: <span class="mono">${escapeHtml(String(this.hostVersion || "–").replace(/-dirty$/, ""))}</span>${/-dirty$/.test(this.hostVersion) ? ' <span title="Klipper markiert sich als &quot;dirty&quot;, sobald eine Erweiterung in klippy/extras liegt – hier die von monolithOS. Das ist normal und hat keine Auswirkungen.">(mit monolithOS-Erweiterung)</span>' : ""}.
         ${out.length ? "Nach einem größeren Klipper-Update muss die Firmware auf dem Board neu gebaut und aufgespielt werden." : ""}</p>` : ""}
       <label class="field">Für welches Board?
         <select id="fw-preset" ${building ? "disabled" : ""}>${this.presets.map((x) => `<option value="${x.id}" ${x.id === p.id ? "selected" : ""}>${escapeHtml(x.label)}${x.id === sug ? " – passt zu deinem Drucker" : ""}</option>`).join("")}</select></label>

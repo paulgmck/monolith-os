@@ -464,8 +464,9 @@ class AdminTools {
         li.appendChild(b);
       }
       // Lokal verändert / kaputt: Moonraker aktualisiert dann nicht mehr -> reparieren anbieten
-      const dirty = /dirty/.test(String(v.version || "") + String(v.full_version_string || "")
-        + (name === "klipper" && window.firmware ? String(firmware.hostVersion || "") : ""));
+      // Klipper selbst hängt "-dirty" schon wegen unserer Erweiterung in klippy/extras an –
+      // maßgeblich ist hier nur, was der Update-Manager meldet
+      const dirty = /dirty/.test(String(v.version || "") + String(v.full_version_string || ""));
       if ((state === "warn" || state === "err" || dirty) && name !== "system") {
         const b = document.createElement("button");
         b.className = "btn btn-small"; b.textContent = "Reparieren";
