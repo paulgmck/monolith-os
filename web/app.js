@@ -206,6 +206,9 @@ window.stats = new Stats();
 window.topMenus = new TopMenus();
 admin = new AdminTools();
 layout = new LayoutManager();
+// Auch über window erreichbar machen: "let"-Variablen stehen nicht auf window,
+// Prüfungen wie window.printCtl wären sonst immer leer.
+Object.assign(window, { chart, wizard, calib, meshPlan, printCtl, admin, layout });
 layout.applyAll();
 applyTheme(storageGet("monolith.theme") || "auto");
 bindUi();
