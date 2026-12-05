@@ -34,6 +34,9 @@ class Calibration {
     this.q("#shaper-save").onclick = () => this.saveShaper();
     this.q("#shaper-setup-btn").onclick = () => this.setup.toggle();
     this.q("#shaper-activate").onclick = () => this.activateSensor();
+    this.q("#shaper-deactivate").onclick = () => this.setup.setActive(false)
+      .then(() => { App.toast("Sensor abgemeldet – du kannst ihn abstecken. Klipper startet neu."); this.setShaperMsg("Sensor abgemeldet – du kannst ihn jetzt abstecken.", "ok"); })
+      .catch((e) => App.toast(e.message, true));
     this.q("#shaper-refresh").onclick = () => this.setup.refreshFile().catch((e) => App.toast(e.message, true));
     this.q("#pa-print").onclick = () => this.printPattern();
     this.q("#pa-skip-print").onclick = () => this.paGo(3);

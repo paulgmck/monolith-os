@@ -315,6 +315,8 @@ class ShaperSetup {
     btn.hidden = !App.can("admin");
     const act = this.q("#shaper-activate");
     act.hidden = !(this.meta && !this.meta.active) || !App.can("admin");
+    const off = this.q("#shaper-deactivate");
+    if (off) off.hidden = !(this.meta && this.meta.active && this.meta.portable) || !App.can("admin");
     const fix = this.q("#shaper-refresh");
     if (fix) fix.hidden = !(this.meta && this.stale) || !App.can("admin");
     box.hidden = !this.open;

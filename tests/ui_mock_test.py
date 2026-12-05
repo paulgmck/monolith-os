@@ -916,6 +916,15 @@ def main():
         page.click("#shaper-activate")
         page.wait_for_function("calib.setup.meta.active === true")
         assert "variable_active: True" in UPLOADS[-1] and "[mcu accel]" in UPLOADS[-1]
+        # aktiv und portabel: "Sensor abmelden" direkt anbieten
+        page.wait_for_selector("#shaper-deactivate:not([hidden])")
+        page.click("#shaper-deactivate")
+        page.wait_for_function("calib.setup.meta.active === false")
+        assert "variable_active: False" in UPLOADS[-1]
+        page.wait_for_selector("#shaper-activate:not([hidden])")
+        assert page.is_hidden("#shaper-deactivate")
+        page.click("#shaper-activate")
+        page.wait_for_function("calib.setup.meta.active === true")
         # dasselbe im roten Klipper-Hinweis oben
         h.shared["klippy_msg"] = "mcu 'accel': Unable to connect\nOnce the underlying issue is corrected ..."
         page.evaluate("showKlippyProblem('error')")
