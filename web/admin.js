@@ -440,6 +440,7 @@ class AdminTools {
   renderUpdates(r) {
     const ul = this.q("#updates");
     const info = r.version_info || {};
+    if (info["monolith-os"]) setInstalledVersion(info["monolith-os"].version);
     ul.innerHTML = "";
     let anyUpdate = false;
     this.updateCount = 0;

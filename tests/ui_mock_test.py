@@ -604,6 +604,7 @@ def main():
         page.click("[data-tab=settings]")
         page.wait_for_selector("#sidenav:not([hidden]) [data-sub=startseq].active")
         assert page.locator("#sidenav .sn-title").count() == 3
+        assert page.text_content("#sn-version").startswith("monolithOS v"), page.text_content("#sn-version")
         assert page.is_visible("[data-widget=startseq]") and not page.is_visible("[data-widget=config]")
         page.screenshot(path=os.path.join(OUT, "4a_einstellungen_menue.png"), full_page=True)
         page.click("#sidenav [data-sub=users]")

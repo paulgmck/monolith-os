@@ -180,6 +180,7 @@ async function initKlippy() {
     printCtl.refresh();
     topMenus.refresh();
     firmware.refreshMcus();
+    loadInstalledVersion();
     printQueue.load();
     maintenance.load();
     if (!$("#tab-calib").hidden) meshPlan.refresh();

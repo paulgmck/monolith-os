@@ -17,6 +17,25 @@ const SIDENAV = {
 const lastSub = { calib: "zoffset", settings: "startseq" };
 const subItems = (main) => SIDENAV[main].groups.flatMap((g) => g.items);
 
+/** "monolithOS v0.9.0" – installierter Stand laut Moonraker (z. B. v0.9.0-3 nach weiteren
+ *  Änderungen), sonst die Nummer aus der App */
+function versionText() {
+  const v = App.installedVersion || (App.version ? "v" + App.version : "");
+  return "monolithOS " + v;
+}
+async function loadInstalledVersion() {
+  try {
+    const r = await App.api.call("machine.update.status", { refresh: false });
+    setInstalledVersion(((r.version_info || {})["monolith-os"] || {}).version);
+  } catch (e) { /* ohne Update-Manager: Nummer aus der App */ }
+}
+function setInstalledVersion(v) {
+  if (!v || v === "?") return;
+  App.installedVersion = v;
+  const el = document.querySelector("#sn-version");
+  if (el) el.textContent = versionText();
+}
+
 function showTab(name) {
   // Unterseiten: calib-mesh, settings-updates, … (Widget-Namen können selbst "-" enthalten)
   const cut = name.indexOf("-");
@@ -84,7 +103,7 @@ function renderSidenav(main, sub) {
           return `<a href="#${main}-${id}" data-sub="${id}" class="${id === sub ? "active" : ""}" ${id === sub ? 'aria-current="page"' : ""}>
             ${mark}<span class="sn-label">${escapeHtml(label)}${cfg.numbered && s.text ? `<small class="${s.state || ""}">${escapeHtml(s.text)}</small>` : ""}</span>${badge}</a>`;
         }).join("")}
-    </div>`).join("") + (main === "settings" ? `<p class="sn-foot muted small">monolithOS ${escapeHtml(App.version || "")}</p>` : "");
+    </div>`).join("") + (main === "settings" ? `<p class="sn-foot muted small" id="sn-version">${escapeHtml(versionText())}</p>` : "");
   nav.querySelectorAll("[data-sub]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); showTab(main + "-" + a.dataset.sub); }));
   // "Weiter mit" unter dem Kalibrier-Schritt
   let next = tab.querySelector(":scope > .sub-next");
