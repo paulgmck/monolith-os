@@ -161,9 +161,9 @@ gcode:
                 "[gcode_macro _MONOLITH_USER_END]\ngcode:\n    SET_GCODE_VARIABLE MACRO=_MONOLITH_STATE VARIABLE=pause_reason VALUE='\"userend\"'\n")
     start_seq = ("MONOLITH_SET_MESH MODE=off\n"
                  "MONOLITH_SET_START SOAK=0.01 WIPE=1 WIPE_X0=30 WIPE_X1=60 WIPE_Y=210 WIPE_Z=1 WIPE_COUNT=2 PURGE=left PURGE_LEN=150 PURGE_E=12\n"
-                 "PRINT_START MATERIAL=PLA\n" + W("z", "0.6") + W("reason", "userstart") + "PRINT_END\n"
+                 "PRINT_START MATERIAL=PLA\n" + W("z", "0.8") + W("reason", "userstart") + "PRINT_END\n"
                  "MONOLITH_SET_START PURGE=off WIPE=0\nPRINT_START\n" + W("reason", "userstart") + "PRINT_END\n" + W("reason", "")
-                 + "MONOLITH_SET_START PURGE=adaptive\nPRINT_START\n" + W("z", "0.6") + "PRINT_END\n"
+                 + "MONOLITH_SET_START PURGE=adaptive\nPRINT_START\n" + W("z", "0.8") + "PRINT_END\n"
                  # Testlauf der App: gedachtes Teil in der Bettmitte -> adaptives Netz
                  + "MONOLITH_SET_MESH MODE=adaptive\nEXCLUDE_OBJECT_DEFINE RESET=1\n"
                  "EXCLUDE_OBJECT_DEFINE NAME=testlauf CENTER=110,110 POLYGON=[[90,90],[130,90],[130,130],[90,130]]\n"

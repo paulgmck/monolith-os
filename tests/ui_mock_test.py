@@ -640,7 +640,7 @@ def main():
             page.wait_for_timeout(100)
         page.wait_for_timeout(200)
         scripts = [m["params"]["script"] for m in sent if m["method"] == "printer.gcode.script"]
-        assert any(x.startswith("MONOLITH_SET_START SOAK=2 WIPE=1 PURGE=adaptive PURGE_LEN=180 PURGE_E=15 END_PARK=right END_LIFT=10 END_FRONT=1 WIPE_X0=30") for x in scripts), (scripts[-3:], page.text_content("#ss-msg"), errors, page.evaluate("[document.querySelector('#ss-form').checkValidity(), [...document.querySelectorAll('#ss-form input')].filter(i=>!i.checkValidity()).map(i=>i.id+'='+i.value), typeof document.querySelector('#ss-form').onsubmit, document.querySelector('#toast').textContent]"))
+        assert any(x.startswith("MONOLITH_SET_START SOAK=2 WIPE=1 PURGE=adaptive PURGE_LEN=180 END_PARK=right END_LIFT=10 END_FRONT=1 WIPE_X0=30") for x in scripts), (scripts[-3:], page.text_content("#ss-msg"), errors, page.evaluate("[document.querySelector('#ss-form').checkValidity(), [...document.querySelectorAll('#ss-form input')].filter(i=>!i.checkValidity()).map(i=>i.id+'='+i.value), typeof document.querySelector('#ss-form').onsubmit, document.querySelector('#toast').textContent]"))
         assert len(UPLOADS) == n_up + 1 and "[gcode_macro _MONOLITH_USER_START]" in UPLOADS[-1] and "    G4 P500" in UPLOADS[-1], (page.text_content("#ss-msg"), errors, [m["method"] for m in sent][-6:])
         assert any(m["method"] == "printer.restart" for m in sent)
         page.locator("[data-widget=startseq]").screenshot(path=os.path.join(OUT, "24_startablauf.png"))

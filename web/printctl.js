@@ -568,7 +568,7 @@ class PrintControls {
     this.q("#ss-wipe-y").value = +c.wipe_y; this.q("#ss-wipe-z").value = +c.wipe_z;
     this.q("#ss-wipe-count").value = +c.wipe_count;
     document.querySelectorAll("input[name=ss-purge]").forEach((r) => (r.checked = r.value === String(c.purge)));
-    this.q("#ss-purge-len").value = +c.purge_len; this.q("#ss-purge-e").value = +c.purge_e;
+    this.q("#ss-purge-len").value = +c.purge_len;
     this.q("#ss-end-park").value = String(c.end_park || "left");
     this.q("#ss-end-lift").value = c.end_lift != null ? +c.end_lift : 10;
     this.q("#ss-end-front").checked = c.end_front == null || +c.end_front === 1;
@@ -606,7 +606,7 @@ class PrintControls {
     const num = (sel) => parseFloat(String(this.q(sel).value).replace(",", "."));
     const purge = (document.querySelector("input[name=ss-purge]:checked") || {}).value || "left";
     const parts = [`SOAK=${num("#ss-soak") || 0}`, `WIPE=${this.q("#ss-wipe").checked ? 1 : 0}`, `PURGE=${purge}`,
-      `PURGE_LEN=${num("#ss-purge-len")}`, `PURGE_E=${num("#ss-purge-e")}`,
+      `PURGE_LEN=${num("#ss-purge-len")}`,
       `END_PARK=${this.q("#ss-end-park").value}`, `END_LIFT=${num("#ss-end-lift")}`, `END_FRONT=${this.q("#ss-end-front").checked ? 1 : 0}`];
     if (this.q("#ss-wipe").checked) {
       parts.push(`WIPE_X0=${num("#ss-wipe-x0")}`, `WIPE_X1=${num("#ss-wipe-x1")}`, `WIPE_Y=${num("#ss-wipe-y")}`,
