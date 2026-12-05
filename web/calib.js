@@ -34,6 +34,7 @@ class Calibration {
     this.q("#shaper-save").onclick = () => this.saveShaper();
     this.q("#shaper-setup-btn").onclick = () => this.setup.toggle();
     this.q("#shaper-activate").onclick = () => this.activateSensor();
+    this.q("#shaper-refresh").onclick = () => this.setup.refreshFile().catch((e) => App.toast(e.message, true));
     this.q("#pa-print").onclick = () => this.printPattern();
     this.q("#pa-skip-print").onclick = () => this.paGo(3);
     this.q("#pa-back").onclick = () => this.paGo(Math.max(1, this.pa.step - 1));

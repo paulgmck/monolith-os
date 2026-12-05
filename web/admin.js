@@ -464,7 +464,9 @@ class AdminTools {
         li.appendChild(b);
       }
       // Lokal verändert / kaputt: Moonraker aktualisiert dann nicht mehr -> reparieren anbieten
-      if ((state === "warn" || state === "err") && name !== "system") {
+      const dirty = /dirty/.test(String(v.version || "") + String(v.full_version_string || "")
+        + (name === "klipper" && window.firmware ? String(firmware.hostVersion || "") : ""));
+      if ((state === "warn" || state === "err" || dirty) && name !== "system") {
         const b = document.createElement("button");
         b.className = "btn btn-small"; b.textContent = "Reparieren";
         b.title = "Setzt den Programmstand auf die offizielle Version zurück";

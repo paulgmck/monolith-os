@@ -16,7 +16,7 @@ const ACCEL_CONN = {
 
 const ACCEL_PRESETS = {
   usb: [
-    { id: "btt_adxl", label: "BTT ADXL345 V2", chip: "adxl345", cs: "gpio9", sclk: "gpio10", mosi: "gpio11", miso: "gpio12", axes: "x,y,z" },
+    { id: "btt_adxl", label: "BTT ADXL345 V2", chip: "adxl345", cs: "gpio9", sclk: "gpio10", mosi: "gpio11", miso: "gpio8", axes: "-x,-y,-z" },   // laut BTT-Wiki
     { id: "btt_s2dw", label: "BTT S2DW (LIS2DW)", chip: "lis2dw", cs: "gpio9", sclk: "gpio10", mosi: "gpio11", miso: "gpio8", axes: "x,z,y" },
     { id: "fysetc_pis", label: "Fysetc Portable Input Shaper", chip: "adxl345", cs: "gpio13", sclk: "gpio10", mosi: "gpio11", miso: "gpio12", axes: "x,-z,y" },
     { id: "mellow", label: "Mellow Fly-ADXL345 USB", chip: "adxl345", cs: "gpio9", sclk: "gpio10", mosi: "gpio11", miso: "gpio12", axes: "x,y,z" },
@@ -249,8 +249,12 @@ class ShaperSetup {
   async load() {
     try {
       const res = await App.authFetch(`/server/files/config/${SHAPER_FILE}?t=${Date.now()}`);
-      this.meta = res.ok ? parseShaperMeta(await res.text()) : null;
-    } catch (e) { this.meta = null; }
+      const text = res.ok ? await res.text() : "";
+      this.meta = res.ok ? parseShaperMeta(text) : null;
+      // Datei passt nicht mehr zu dem, was die App heute schreiben würde (z. B. korrigierte Pins einer Vorlage)
+      this.stale = false;
+      if (this.meta) { try { this.stale = buildShaperCfg(this.meta).trim() !== text.trim(); } catch (e) { /* egal */ } }
+    } catch (e) { this.meta = null; this.stale = false; }
     this.loaded = true;
   }
 
@@ -311,6 +315,8 @@ class ShaperSetup {
     btn.hidden = !App.can("admin");
     const act = this.q("#shaper-activate");
     act.hidden = !(this.meta && !this.meta.active) || !App.can("admin");
+    const fix = this.q("#shaper-refresh");
+    if (fix) fix.hidden = !(this.meta && this.stale) || !App.can("admin");
     box.hidden = !this.open;
   }
 
@@ -444,6 +450,7 @@ class ShaperSetup {
     }
     await App.api.upload(new File([buildShaperCfg(conf)], SHAPER_FILE, { type: "text/plain" }), null, "config", "");
     this.meta = JSON.parse(JSON.stringify(conf));
+    this.stale = false;
     await App.api.call("printer.restart").catch(() => {});
   }
 
@@ -475,6 +482,17 @@ class ShaperSetup {
       App.toast("Sensor entfernt");
       this.render();
     } catch (e) { this.msg(e.message, true); }
+  }
+
+  /** Datei mit den aktuellen Vorlagen neu schreiben (z. B. nach korrigierten Pins) */
+  async refreshFile() {
+    if (!this.meta) return;
+    const conf = JSON.parse(JSON.stringify(this.meta));
+    if (conf.active && (await this.missingUsb(conf)).length) conf.active = false;   // abgesteckt: abgemeldet schreiben
+    await this.write(conf, false);
+    this.stale = false;
+    this.render();
+    App.toast("Sensor-Einstellungen aktualisiert – Klipper startet neu");
   }
 
   /** Portabler Sensor: an- und abmelden */

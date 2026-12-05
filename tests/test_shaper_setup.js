@@ -10,6 +10,7 @@ const base = { v: 1, active: true, portable: true, mount: "move", point: [117.5,
 let cfg = S.buildShaperCfg(base);
 assert.ok(cfg.includes("[mcu accel]\nserial: /dev/serial/by-id/usb-Klipper_rp2040_E66138935F154C28-if00"));
 assert.ok(cfg.includes("cs_pin: accel:gpio9\nspi_software_sclk_pin: accel:gpio10"));
+assert.ok(cfg.includes("spi_software_miso_pin: accel:gpio8"), "BTT ADXL345 V2: MISO an gpio8 (BTT-Wiki)");
 assert.ok(cfg.includes("[resonance_tester]\naccel_chip: adxl345\nprobe_points:\n    117.5, 117.5, 20"));
 assert.ok(cfg.includes('variable_mount: "move"'));
 assert.deepStrictEqual(S.parseShaperMeta(cfg).sensors[0].serial, usb.serial);
