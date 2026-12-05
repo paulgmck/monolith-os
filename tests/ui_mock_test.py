@@ -849,6 +849,26 @@ def main():
         assert "[mcu accel]" in ups[1] and "cs_pin: accel:gpio13" in ups[1] and "axes_map: x,-z,y" in ups[1], ups[1]
         assert any(m["method"] == "printer.restart" for m in sent)
         assert "Fysetc" in page.text_content("#shaper-setup-sum")
+        # Sensor abgesteckt -> Klipper startet nicht: Glocke bietet "Sensor abmelden" an
+        for ws in h.sockets:
+            ws.send(json.dumps({"jsonrpc": "2.0", "method": "notify_status_update", "params": [{"webhooks": {"state": "error", "state_message": "mcu 'accel': Unable to connect"}}, 1]}))
+        page.click("#bell-btn")
+        try:
+            page.wait_for_selector("#bell-pop:not([hidden]) >> text=Beschleunigungssensor ist nicht erreichbar", timeout=4000)
+        except Exception:
+            raise AssertionError(page.evaluate("[document.querySelector('#bell-pop').hidden, document.querySelector('#bell-pop').textContent, JSON.stringify(App.state.webhooks), !!(window.calib&&calib.setup&&calib.setup.meta)]"))
+        n_up = len(UPLOADS)
+        page.click("#bell-pop >> text=Sensor abmelden")
+        page.wait_for_function("calib.setup.meta.active === false")
+        assert "variable_active: False" in UPLOADS[-1] and len(UPLOADS) == n_up + 1
+        for ws in h.sockets:
+            ws.send(json.dumps({"jsonrpc": "2.0", "method": "notify_status_update", "params": [{"webhooks": {"state": "ready", "state_message": "Printer is ready"}}, 1]}))
+        page.keyboard.press("Escape")
+        page.wait_for_selector("#bell-pop", state="hidden")
+        page.wait_for_selector("#shaper-activate:not([hidden])")
+        page.click("#shaper-activate")
+        page.wait_for_function("calib.setup.meta.active === true")
+        assert "variable_active: True" in UPLOADS[-1] and "[mcu accel]" in UPLOADS[-1]
         # Einbaulage prüfen: Sensor gedreht -> Hinweis
         h.shared["axes_bad"] = True
         page.click("#shaper-check")

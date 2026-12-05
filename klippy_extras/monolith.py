@@ -203,6 +203,7 @@ class Monolith:
         gcode = self.printer.lookup_object("gcode")
         gcode.run_script_from_command("SET_VELOCITY_LIMIT ACCEL=%.0f" % accel)
         windows = {}
+        aclient = None
         try:
             toolhead.wait_moves()
             aclient = chip.start_internal_client()
@@ -222,8 +223,10 @@ class Monolith:
                 toolhead.move(pos, speed)
                 toolhead.dwell(0.4)
                 windows[axis] = move_windows(t0, abs(dist), speed, accel) + (1.0 if dist > 0 else -1.0,)
-            aclient.finish_measurements()
         finally:
+            # Messung immer beenden – sonst sammelt der Sensor im Hintergrund weiter
+            if aclient is not None:
+                aclient.finish_measurements()
             gcode.run_script_from_command("SET_VELOCITY_LIMIT ACCEL=%.0f" % old_accel)
         if not aclient.has_valid_samples():
             raise gcmd.error("Keine Messwerte vom Sensor – Verbindung prüfen")

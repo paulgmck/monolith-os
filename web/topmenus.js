@@ -2,6 +2,7 @@
 "use strict";
 
 const ADM = () => (typeof admin !== "undefined" ? admin : null);
+const CAL = () => (typeof calib !== "undefined" && calib ? calib : null);   // let-Variable, nicht window.calib
 
 const TI = {
   restart: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/></svg>',
@@ -82,6 +83,7 @@ class TopMenus {
   /** Beim Verbinden und beim Öffnen der Glocke: Warnungen von Moonraker und vom Pi holen */
   async refresh() {
     if (!App.api) return;
+    if (CAL() && CAL().setup && !CAL().setup.loaded) CAL().setup.load().then(() => { this.key = ""; this.render(); });
     if (!this.mutedLoaded) {
       try {
         const r = await App.api.call("server.database.get_item", { namespace: "monolith_user", key: BELL_KEY });
@@ -115,6 +117,12 @@ class TopMenus {
     const wh = App.state.webhooks || {};
     if (wh.state && wh.state !== "ready") {
       const proto = /protocol|version|mcu.*(mismatch|veraltet)/i.test(wh.state_message || "");
+      const acc = /mcu '(accel(?:_kopf|_bett)?)'/.exec(wh.state_message || "");
+      const sm = CAL() && CAL().setup && CAL().setup.meta;
+      if (acc && sm && sm.active && App.can("admin")) {
+        push("klipper", { lvl: "err", text: "Der Beschleunigungssensor ist nicht erreichbar – vermutlich abgesteckt. Deshalb startet Klipper nicht.",
+          action: ["Sensor abmelden", () => CAL().setup.setActive(false).then(() => App.toast("Sensor abgemeldet – Klipper startet neu")).catch((e) => App.toast(e.message, true))] });
+      } else
       push("klipper", { lvl: "err", text: `Klipper: ${wh.state_message || wh.state}`, action: ["Firmware neu starten", () => this.klipper("firmware")],
         link: proto && App.can("admin") ? ["Firmware passt nicht? Neu bauen", "settings-firmware"] : null });
     }

@@ -183,8 +183,9 @@ function commentOutConflicts(text) {
     }
     return l;
   });
-  // [mcu xyz], das nur von den entfernten Sensoren benutzt wurde (z. B. ein USB-Sensor)
-  mcuRefs.delete("mcu");
+  // [mcu xyz], das nur von den entfernten Sensoren benutzt wurde (z. B. ein USB-Sensor).
+  // Das Haupt-MCU und den Pi selbst (rpi/host) nie anfassen – die sind immer da.
+  for (const keep of ["mcu", "rpi", "host"]) mcuRefs.delete(keep);
   const used = new Set();
   let cur = null; auto = false;
   for (const l of pass1) {
@@ -193,7 +194,9 @@ function commentOutConflicts(text) {
     const t = l.trim();
     if (t.startsWith("[")) { cur = t; continue; }
     if (!t || t.startsWith("#") || /^\[mcu/i.test(cur || "")) continue;
-    for (const name of mcuRefs) if (new RegExp(`\\b${name}:`).test(t)) used.add(name);
+    const value = t.replace(/^[\w ]+[:=]\s*/, "");
+    // benutzt als Pin-Präfix ("adxl:gpio9") oder als Wert ("sensor_mcu: adxl")
+    for (const name of mcuRefs) if (new RegExp(`(^|[^\\w])${name}(:|\\s*$)`).test(value)) used.add(name);
   }
   inConflict = false; auto = false;
   const pass2 = pass1.map((l) => {
@@ -410,8 +413,24 @@ class ShaperSetup {
     if (el) { el.textContent = text; el.classList.toggle("err-text", !!err); }
   }
 
+  /** USB-Sensoren der Einstellung, die gerade nicht angesteckt sind (sonst startet Klipper nicht) */
+  async missingUsb(conf) {
+    const n = conf.mount === "dual" ? 2 : 1;
+    const want = conf.sensors.slice(0, n).filter((s) => s.conn === "usb").map((s) => s.serial);
+    if (!want.length) return [];
+    let present;
+    try {
+      const r = await App.api.call("machine.peripherals.serial");
+      present = new Set((r.serial_devices || []).map((d) => d.path_by_id).filter(Boolean));
+    } catch (e) { return []; }          // Liste nicht abrufbar: nicht blockieren
+    return want.filter((p) => !present.has(p));
+  }
+
   async write(conf, fixPrinterCfg) {
     if (this.calib.printing()) throw new Error("Erst nach dem Druck – Klipper startet dabei neu.");
+    if (conf.active && (await this.missingUsb(conf)).length) {
+      throw new Error("Der USB-Sensor ist nicht angesteckt. Bitte an den Pi stecken – sonst startet Klipper nicht.");
+    }
     await App.api.call("server.monolith.post_backups", { action: "create", label: "Vor Änderung des Beschleunigungssensors" }).catch(() => {});
     if (fixPrinterCfg) {
       const res = await App.authFetch(`/server/files/config/printer.cfg?t=${Date.now()}`);

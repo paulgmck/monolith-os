@@ -89,6 +89,29 @@ assert.ok(r.text.includes("\n[temperature_sensor pi]\nsensor_type: temperature_h
 assert.ok(r.text.includes("#*# [input_shaper]\n#*# shaper_type_x = mzv"));
 assert.strictEqual(S.commentOutConflicts(r.text).removed.length, 0, "zweimal ändert nichts");
 
+// Pi-Sensor: [mcu rpi] bleibt, auch wenn nur der Sensor es mit Präfix nutzt; USB-MCU, das noch
+// von einem Temperaturfühler genutzt wird, bleibt ebenfalls
+const p2 = `[mcu rpi]
+serial: /tmp/klipper_host_mcu
+
+[mcu adxl]
+serial: /dev/serial/by-id/usb-Klipper_rp2040_X-if00
+
+[adxl345]
+cs_pin: rpi:None
+
+[adxl345 bett]
+cs_pin: adxl:gpio9
+
+[temperature_sensor sensorplatine]
+sensor_type: temperature_mcu
+sensor_mcu: adxl
+`;
+const r2 = S.commentOutConflicts(p2);
+assert.deepStrictEqual(r2.removed, ["[adxl345]", "[adxl345 bett]"]);
+assert.ok(r2.text.startsWith("[mcu rpi]\nserial: /tmp/klipper_host_mcu"));
+assert.ok(r2.text.includes("\n[mcu adxl]\nserial:"));
+
 // USB-Geräte
 const devs = S.usbCandidates([
   { device_path: "/dev/ttyACM0", path_by_id: "/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0" },
