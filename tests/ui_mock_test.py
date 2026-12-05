@@ -899,6 +899,12 @@ def main():
         except Exception:
             raise AssertionError(page.evaluate("[document.querySelector('#bell-pop').hidden, document.querySelector('#bell-pop').textContent, JSON.stringify(App.state.webhooks), !!(window.calib&&calib.setup&&calib.setup.meta)]"))
         n_up = len(UPLOADS)
+        for ws in h.sockets:
+            ws.send(json.dumps({"jsonrpc": "2.0", "method": "notify_status_update", "params": [{"webhooks": {"state": "shutdown", "state_message": "Lost communication with MCU 'mcu'\nOnce the underlying issue is corrected ..."}}, 1]}))
+        page.wait_for_selector("#bell-pop >> text=Keine Verbindung zum Drucker-Board")
+        for ws in h.sockets:
+            ws.send(json.dumps({"jsonrpc": "2.0", "method": "notify_status_update", "params": [{"webhooks": {"state": "error", "state_message": "mcu 'accel': Unable to connect"}}, 1]}))
+        page.wait_for_selector("#bell-pop >> text=Beschleunigungssensor ist nicht erreichbar")
         page.click("#bell-pop >> text=Sensor abmelden")
         page.wait_for_function("calib.setup.meta.active === false")
         assert "variable_active: False" in UPLOADS[-1] and len(UPLOADS) == n_up + 1

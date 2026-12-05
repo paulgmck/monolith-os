@@ -122,6 +122,9 @@ class TopMenus {
       if (acc && sm && sm.active && App.can("admin")) {
         push("klipper", { lvl: "err", text: "Der Beschleunigungssensor ist nicht erreichbar – vermutlich abgesteckt. Deshalb startet Klipper nicht.",
           action: ["Sensor abmelden", () => CAL().setup.setActive(false).then(() => App.toast("Sensor abgemeldet – Klipper startet neu")).catch((e) => App.toast(e.message, true))] });
+      } else if (/(MCU|mcu) 'mcu'/.test(wh.state_message || "") && /Lost communication|Unable to connect|Timeout with/.test(wh.state_message || "")) {
+        push("klipper", { lvl: "err", text: "Keine Verbindung zum Drucker-Board. Ist der Drucker ausgeschaltet oder das USB-Kabel locker? Wenn er wieder an ist: Firmware neu starten.",
+          action: ["Firmware neu starten", () => this.klipper("firmware")] });
       } else
       push("klipper", { lvl: "err", text: `Klipper: ${wh.state_message || wh.state}`, action: ["Firmware neu starten", () => this.klipper("firmware")],
         link: proto && App.can("admin") ? ["Firmware passt nicht? Neu bauen", "settings-firmware"] : null });
