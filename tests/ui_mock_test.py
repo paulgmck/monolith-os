@@ -78,6 +78,17 @@ def layered_gcode(layers=5):
 
 
 LAYERED = layered_gcode()
+
+def _real_presets():
+    src = open(os.path.join(os.path.dirname(__file__), "..", "moonraker_components", "monolith.py")).read()
+    start = src.index("FIRMWARE_PRESETS = [")
+    end = src.index("]\nKCONFIG_LINE")
+    ns = {}
+    exec(src[start:end + 1], ns)
+    return ns["FIRMWARE_PRESETS"]
+
+
+REAL_PRESETS = _real_presets()
 GCODE_OBJECTS = {
     "halterung_v3.gcode": "; OrcaSlicer\nEXCLUDE_OBJECT_DEFINE NAME=halterung_id_0 CENTER=95,100 POLYGON=[[70,80],[120,80],[120,120],[70,120]]\n"
                           "EXCLUDE_OBJECT_DEFINE NAME=halterung_id_1 CENTER=140,100 POLYGON=[[130,85],[150,85],[150,115],[130,115]]\nG28\n" + LAYERED,
@@ -204,7 +215,7 @@ def make_handler(role="admin", setup_done=True, login_required=False, sent=None)
                 return reply(msg, error=(401, "Unauthorized"))
             table = {
                 "server.info": {"klippy_state": "ready"},
-                "printer.info": {"state": "ready", "software_version": "v0.13.0-120-g1234"},
+                "printer.info": {"state": "ready", "software_version": "v0.14.0-7-ge6c3e65fd-dirty"},
                 "printer.objects.list": {"objects": ["mcu", "mcu rpi", "toolhead", "extruder"]},
                 "machine.peripherals.serial": {"serial_devices": [
                     {"device_type": "usb", "device_path": "/dev/ttyUSB0", "path_by_id": "/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0"},
@@ -292,8 +303,8 @@ def make_handler(role="admin", setup_done=True, login_required=False, sent=None)
                 return reply(msg, error=(404, "Key not found"))
             if m == "printer.objects.query" and "mcu" in p.get("objects", {}):
                 return reply(msg, {"eventtime": 1, "status": {
-                    "mcu": {"mcu_version": "v0.12.0-200-gabc", "mcu_constants": {"MCU": "stm32f103xe"}},
-                    "mcu rpi": {"mcu_version": "v0.13.0-10-gdef", "mcu_constants": {"MCU": "linux"}}}})
+                    "mcu": {"mcu_version": "v0.12.0-450-g941fb5a36", "mcu_constants": {"MCU": "stm32f103xe"}},
+                    "mcu rpi": {"mcu_version": "v0.14.0-7-ge6c3e65fd-dirty", "mcu_constants": {"MCU": "linux"}}}})
             if m == "server.monolith.post_firmware":
                 def fw_lines():
                     for line in ["== Bauen ==", "  Compiling out/src/sched.o", "  Creating bin file out/klipper.bin", "== Fertig: firmware-20261204-101500.bin =="]:
@@ -302,10 +313,7 @@ def make_handler(role="admin", setup_done=True, login_required=False, sent=None)
                         ws.send(json.dumps({"jsonrpc": "2.0", "method": "notify_monolith_firmware", "params": [{"line": line, "state": "building"}]}))
                 threading.Timer(0.3, fw_lines).start()
             if m == "server.monolith.get_firmware":
-                return reply(msg, {"presets": [
-                    {"id": "creality_422", "label": "Creality 4.2.2 / 4.2.7", "mcu": "stm32f103", "link": "serial", "output": "klipper.bin", "flash": "sd_unique", "config": ["CONFIG_MACH_STM32=y", "CONFIG_MACH_STM32F103=y"]},
-                    {"id": "skr_mini_e3_v2", "label": "BTT SKR Mini E3 V2", "mcu": "stm32f103", "link": "usb", "output": "klipper.bin", "flash": "sd_firmware", "config": ["CONFIG_MACH_STM32=y"]},
-                    {"id": "rp2040_usb", "label": "USB-Sensor (RP2040)", "mcu": "rp2040", "link": "usb", "output": "klipper.uf2", "flash": "uf2", "config": ["CONFIG_MACH_RPXXXX=y"]}],
+                return reply(msg, {"presets": REAL_PRESETS,
                     "status": ({"state": "done", "preset": "creality_422", "log": ["== Fertig =="], "file": "firmware-20261204-101500.bin", "size": 28672, "time": 1764840000}
                                if shared.get("fw_done") else {"state": "idle", "log": []})})
             if m == "printer.objects.query" and "monolith" in p.get("objects", {}):
@@ -729,6 +737,30 @@ def main():
         page.screenshot(path=os.path.join(OUT, "6_assistent_selbsttest.png"))
         assert any(m["method"] == "server.database.post_item" and m["params"]["value"]["name"] == "Werkstatt-Drucker" for m in sent)
         assert not errors, errors
+
+        # 3b) Handy als Admin: keine Seite darf breiter als der Bildschirm sein
+        h, sent = make_handler("admin")
+        page, errors = new_page(b, h, viewport={"width": 390, "height": 844}, device_scale_factor=2)
+        page.goto(url)
+        page.wait_for_function("document.querySelector('#print-file').textContent.includes('halterung')", timeout=15000)
+        wide = []
+        subs = ["overview", "files", "history", "spools"] + ["calib-" + x for x in ("zoffset", "first-layer", "mesh", "mesh-plan", "pa", "shaper")] \
+            + ["settings-" + x for x in ("startseq", "maint", "config", "device", "cams", "setup", "users", "slicer", "notify", "updates", "backups", "services", "firmware", "diag")]
+        for sub in subs:
+            page.evaluate(f"showTab({json.dumps(sub)})")
+            page.wait_for_timeout(500 if sub in ("settings-firmware", "calib-shaper") else 150)
+            if sub == "calib-shaper":
+                page.click("#shaper-setup-btn")
+                page.wait_for_timeout(300)
+                page.screenshot(path=os.path.join(OUT, "36_sensor_mobil.png"), full_page=True)
+            w = page.evaluate("[document.documentElement.scrollWidth, window.innerWidth, [...document.querySelectorAll('main *')].filter(e => e.getBoundingClientRect().right > window.innerWidth + 1 && e.offsetParent).slice(0, 3).map(e => e.tagName + '#' + e.id + '.' + e.className)]")
+            if w[0] > w[1]:
+                wide.append((sub, w))
+        page.evaluate("showTab('settings-firmware')")
+        page.wait_for_timeout(400)
+        page.screenshot(path=os.path.join(OUT, "35_firmware_mobil.png"))
+        assert not wide, wide
+        page.close()
 
         # 4) Anmeldung erforderlich, Handy
         h, sent = make_handler("bediener", login_required=True)
