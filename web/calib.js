@@ -339,10 +339,15 @@ class Calibration {
     }
     if (box.children.length) {
       const sug = accels.length ? Math.min(...accels) : 0;
-      this.q("#shaper-accel").value = sug ? Math.min(20000, Math.round(sug / 100) * 100) : "";
-      this.q("#shaper-accel-hint").textContent = sug
-        ? `Vorschlag aus der Messung (kleinster Wert beider Achsen): ${Math.round(sug)} mm/s².`
-        : "";
+      // nicht über die Grenze aus printer.cfg hinaus – die Messung sagt nur etwas
+      // über Schwingungen, nicht ob die Motoren das schaffen
+      const cfgMax = parseFloat((this.cfg.printer || {}).max_accel) || 20000;
+      const val = sug ? Math.min(20000, cfgMax, Math.round(sug / 100) * 100) : 0;
+      this.q("#shaper-accel").value = val || "";
+      this.q("#shaper-accel-hint").textContent = !sug ? ""
+        : sug > cfgMax
+          ? `Die Messung erlaubt bis ${Math.round(sug)} mm/s² – begrenzt auf ${cfgMax} mm/s² aus printer.cfg (max_accel).`
+          : `Vorschlag aus der Messung (kleinster Wert beider Achsen): ${Math.round(sug)} mm/s².`;
       this.q("#shaper-save-row").hidden = false;
     }
   }

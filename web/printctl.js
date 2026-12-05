@@ -440,7 +440,9 @@ class PrintControls {
 
   extrude(dir) {
     const len = parseFloat(this.q("#ext-len").value), speed = parseFloat(this.q("#ext-speed").value);
-    if (!(len > 0 && len <= 200)) { App.toast("Länge: 0,1 bis 200 mm", true); return; }
+    // Klipper lehnt längere reine Extruder-Bewegungen ab (max_extrude_only_distance, Standard 50 mm)
+    const maxLen = Math.min(200, parseFloat((this.cfg.extruder || {}).max_extrude_only_distance) || 50);
+    if (!(len > 0 && len <= maxLen)) { App.toast(`Länge: 0,1 bis ${String(maxLen).replace(".", ",")} mm`, true); return; }
     if (!(speed > 0 && speed <= 30)) { App.toast("Geschwindigkeit: 0,5 bis 30 mm/s", true); return; }
     if (this.printing()) { App.toast("Während eines Drucks nicht möglich", true); return; }
     const ex = App.state.extruder || {};

@@ -15,7 +15,9 @@ async function tryRefresh() {
     saveTokens(r.token, App.refreshToken);
     return true;
   } catch (e) {
-    saveTokens(null, null);
+    // Nur abmelden, wenn Moonraker das Token wirklich ablehnt – nicht bei
+    // kurzem Netzausfall oder Neustart (sonst müsste man sich ständig neu anmelden)
+    if (e.code === 401 || e.code === 403) saveTokens(null, null);
     return false;
   }
 }

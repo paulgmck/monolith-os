@@ -171,13 +171,15 @@ class SetupWizard {
   stepZ(b) {
     this.html(b, `<ol class="small">
         <li>Ein Blatt Papier unter die Düse legen.</li>
-        <li><b>Starten</b> – der Drucker referenziert und fährt die Düse über die Bettmitte.</li>
+        <li><b>Starten</b> – der Drucker heizt das Bett auf 60 °C (es dehnt sich warm aus), referenziert und fährt die Düse über die Bettmitte.</li>
         <li>Mit den Pfeilen absenken, bis das Papier beim Hin- und Herschieben leicht schleift.</li>
         <li><b>Übernehmen</b>, dann <b>Weiter</b> (speichert, Klipper startet kurz neu).</li>
       </ol>
       <p class="mono" id="wz-z">Z: –</p>`);
     const row = document.createElement("div"); row.className = "row"; b.appendChild(row);
-    this.btn(row, "Starten", () => this.run("G28\nPROBE_CALIBRATE", "G28 + PROBE_CALIBRATE"), "btn-primary");
+    // wie Kalibrierung → Z-Offset: warm messen, ohne alten Offset und ohne Netz
+    this.btn(row, "Starten", () => this.run("SET_GCODE_OFFSET Z=0\nBED_MESH_CLEAR\nM140 S60\nM104 S150\nG28\nM190 S60\nM109 S150\nPROBE_CALIBRATE",
+      "Aufheizen + G28 + PROBE_CALIBRATE"), "btn-primary");
     const row2 = document.createElement("div"); row2.className = "row"; b.appendChild(row2);
     for (const d of [-0.1, -0.025, 0.025, 0.1]) {
       this.btn(row2, (d > 0 ? "▲ +" : "▼ ") + d.toFixed(3).replace(".", ","), () => App.api.gcode(`TESTZ Z=${d}`).catch((e) => App.toast(e.message, true)));
