@@ -652,6 +652,14 @@ class MonolithComponent:
         info["sicherungen"] = [{k: b.get(k) for k in ("id", "kind", "label", "time")}
                                for b in self.backups.list()[:10]]
         info["benutzer_anzahl"] = len(self.store.roles)
+        # Letzter Firmware-Bau mit Log und den verwendeten Einstellungen (.config)
+        fw = self._fw_status()
+        try:
+            fw["configs"] = {p.name: p.read_text(errors="replace")[:20000]
+                             for p in sorted(self.fw_dir.glob("*.config"))}
+        except OSError:
+            pass
+        info["firmware"] = fw
         loop = self.server.get_event_loop()
         data = await loop.run_in_thread(build_diagnostics, self.data_path, info)
         name = "monolith_diagnose_%s.zip" % time.strftime("%Y%m%d-%H%M%S")
