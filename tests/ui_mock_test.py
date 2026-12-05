@@ -790,6 +790,7 @@ def main():
         page.wait_for_function("document.querySelector('#print-file').textContent.includes('halterung')", timeout=15000)
         w = page.evaluate("document.querySelector('.main-col').getBoundingClientRect().width")
         assert w > 2000, w                              # Übersicht: volle Breite
+        assert page.evaluate("document.querySelector('.appbar-row').getBoundingClientRect().width") <= 1480   # Kopfleiste bleibt schmal
         page.screenshot(path=os.path.join(OUT, "38_breitbild_uebersicht.png"))
         page.evaluate("showTab('settings-startseq')")
         page.wait_for_timeout(400)

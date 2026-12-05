@@ -7,6 +7,7 @@
 /* ---------------------------------------------------------------- Tokens */
 :root {
   --page-max: 1480px;   /* breiter wirkt auf großen Bildschirmen verloren */
+  --bar-max: 1480px;    /* Kopfleiste immer gleich breit */
   /* Hell (Standard) */
   --bg: #e8eaed;
   --surface: #ffffff;
@@ -99,7 +100,7 @@ code { font-family: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace; f
   padding: env(safe-area-inset-top) 0 0;
 }
 .appbar-row {
-  max-width: var(--page-max); margin: 0 auto; display: flex; align-items: center; gap: 8px 24px;
+  max-width: var(--bar-max); margin: 0 auto; display: flex; align-items: center; gap: 8px 24px;
   padding: 12px 28px; flex-wrap: wrap;
 }
 .brand { display: flex; align-items: center; gap: 11px; min-width: 0; }
