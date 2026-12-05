@@ -30,7 +30,8 @@ function spoolInfo(sp) {
   return {
     name: [f.vendor && f.vendor.name, f.name].filter(Boolean).join(" ") || `Spule #${sp.id}`,
     material: f.material || "",
-    color: f.color_hex ? "#" + f.color_hex.replace(/^#/, "").slice(0, 6) : "#888",
+    // nur echte Hex-Farben – der Wert kommt aus Spoolman und landet in einem style-Attribut
+    color: /^#?[0-9a-f]{6}([0-9a-f]{2})?$/i.test(String(f.color_hex || "")) ? "#" + String(f.color_hex).replace(/^#/, "").slice(0, 6) : "#888",
     rest, pct: total && rest != null ? Math.max(0, Math.min(100, (rest / total) * 100)) : null,
   };
 }
