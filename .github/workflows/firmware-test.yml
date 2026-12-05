@@ -18,11 +18,13 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # gleicher Compiler wie auf dem Raspberry Pi OS (Bookworm, gcc 12.2)
+    container: debian:bookworm
     steps:
       - name: Werkzeuge
-        run: sudo apt-get update -q && sudo apt-get install -y -q gcc-arm-none-eabi libnewlib-arm-none-eabi binutils-arm-none-eabi
+        run: apt-get update -q && apt-get install -y -q git make python3 gcc-arm-none-eabi libnewlib-arm-none-eabi binutils-arm-none-eabi
       - name: Klipper holen
-        run: git clone -q https://github.com/Klipper3d/klipper.git klipper
+        run: git clone -q https://github.com/Klipper3d/klipper.git klipper && git config --global --add safe.directory "$PWD/klipper"
       - name: Bauen
         env:
           REFS: ${{ inputs.refs }}
@@ -37,7 +39,9 @@ jobs:
             make -s clean >/dev/null 2>&1 || true
             echo "$CONFIG" | tr ';' '\n' > .config
             make -s olddefconfig
-            make -s -j4
+            if ! make -s -j4 >/tmp/build.log 2>&1; then
+              echo "$ref: Bau fehlgeschlagen" | tee -a ../dist/LIESMICH.txt; tail -5 /tmp/build.log; continue
+            fi
             safe=$(echo "$ref" | tr '/' '-')
             cp out/klipper.bin "../dist/${NAME}-${safe}.bin"
             echo "$ref: $(stat -c %s out/klipper.bin) Byte, $(git describe --tags --always)" | tee -a ../dist/LIESMICH.txt
