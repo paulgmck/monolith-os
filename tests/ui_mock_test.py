@@ -311,7 +311,7 @@ def make_handler(role="admin", setup_done=True, login_required=False, sent=None)
                         if line.startswith("== Fertig"):
                             shared["fw_done"] = True
                         ws.send(json.dumps({"jsonrpc": "2.0", "method": "notify_monolith_firmware", "params": [{"line": line, "state": "building"}]}))
-                threading.Timer(0.3, fw_lines).start()
+                fw_lines()      # im selben Thread senden (die Websocket-Bibliothek ist nicht threadsicher)
             if m == "server.monolith.get_firmware":
                 return reply(msg, {"presets": REAL_PRESETS,
                     "status": ({"state": "done", "preset": "creality_422", "log": ["== Fertig =="], "file": "firmware-20261204-101500.bin", "size": 28672, "time": 1764840000}
@@ -800,6 +800,7 @@ def main():
         assert len(UPLOADS) == n_before + 1 and "test.gcode" in UPLOADS[-1]
         page.reload()
         page.wait_for_selector("#login-dialog[open]")              # nicht gemerkt -> erneut anmelden
+        page.wait_for_timeout(150)                                  # Autofokus der App abwarten
         page.fill("#login-user", "anna"); page.fill("#login-pass", "geheim123")
         page.check("#login-remember")
         page.click("#login-form button")

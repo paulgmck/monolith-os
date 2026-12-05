@@ -258,7 +258,8 @@ function showLogin(msg) {
   $("#login-msg").textContent = msg || "Dieser Drucker ist durch eine Anmeldung geschützt.";
   if (dlg.open) return;              // nicht den Fokus wegnehmen, während jemand tippt
   dlg.showModal();
-  setTimeout(() => $("#login-user").focus(), 50);
+  // Nur fokussieren, wenn noch niemand in ein Feld tippt (sonst landet das Passwort im Benutzerfeld)
+  setTimeout(() => { if (!dlg.contains(document.activeElement)) $("#login-user").focus(); }, 50);
 }
 
 App.createFirstAdmin = async (username, password) => {

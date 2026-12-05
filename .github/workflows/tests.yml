@@ -23,8 +23,8 @@ jobs:
         run: python3 tests/test_moonraker_component.py
       - name: JavaScript-Syntax
         run: for f in web/*.js; do node --check "$f"; done
-      - name: Netz-Vorschau
-        run: node tests/test_meshplan.js
+      - name: JavaScript-Tests (Netz-Vorschau, Erste Schicht, Sensor-Assistent, Schichtansicht, Wartung, Statistik)
+        run: for f in tests/test_*.js; do echo "== $f"; node "$f"; done
       - name: Shell-Syntax
         run: bash -n scripts/install.sh && for f in image/scripts/0* image/scripts/99*; do bash -n "$f"; done
 
