@@ -589,9 +589,14 @@ dialog h2 { font-size: 1.1rem; }
 .card-hero .stats dt { color: var(--muted); }
 .card-hero .print-thumb { background: #0e1720; border-color: var(--line); }
 @container (max-width: 520px) {
+  /* schmale Karte (z. B. 4 Spalten auf großem Bildschirm): Schichtbalken schmaler statt weg */
+  .hero { gap: 16px; }
+  .hero-layers { width: 52px; padding: 4px; }
+  .hero-pct { font-size: 3rem; }
+}
+@container (max-width: 360px) {
   .hero-layers { display: none; }
   .hero-progress { display: block; }
-  .hero-pct { font-size: 3rem; }
 }
 
 /* ---------------------------------------------------------------- Dienste */
@@ -877,4 +882,5 @@ main.has-sidenav { display: grid; grid-template-columns: 250px minmax(0, 1fr); g
 .br-toggle, .br-always { white-space: nowrap; padding-top: 2px; }
 
 /* Übersicht nutzt große Bildschirme voll aus (Kamera, Schichtansicht, mehrere Spalten) */
-body[data-page="overview"] { --page-max: 2560px; }
+/* direkt am sichtbaren Reiter festgemacht – unabhängig davon, ob ein Skript mitspielt */
+body:has(#tab-overview:not([hidden])) { --page-max: 2560px; }

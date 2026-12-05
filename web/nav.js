@@ -23,7 +23,6 @@ function showTab(name) {
   let main = cut > 0 ? name.slice(0, cut) : name;
   let sub = cut > 0 ? name.slice(cut + 1) : "";
   if (main === "settings" && ["printer", "access", "system"].includes(sub)) sub = "";   // alte Adressen
-  document.body.dataset.page = main;     // Übersicht darf breiter sein (siehe --page-max)
   if (SIDENAV[main]) {
     if (!subItems(main).some(([id]) => id === sub)) sub = lastSub[main];
     lastSub[main] = sub;

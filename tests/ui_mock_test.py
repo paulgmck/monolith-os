@@ -790,12 +790,21 @@ def main():
         page.wait_for_function("document.querySelector('#print-file').textContent.includes('halterung')", timeout=15000)
         w = page.evaluate("document.querySelector('.main-col').getBoundingClientRect().width")
         assert w > 2000, w                              # Übersicht: volle Breite
+        assert page.is_visible("#print-layers"), "Schichtbalken auf großem Bildschirm"
         assert page.evaluate("document.querySelector('.appbar-row').getBoundingClientRect().width") <= 1480   # Kopfleiste bleibt schmal
         page.screenshot(path=os.path.join(OUT, "38_breitbild_uebersicht.png"))
         page.evaluate("showTab('settings-startseq')")
         page.wait_for_timeout(400)
         w = page.evaluate("document.querySelector('.main-col').getBoundingClientRect().width")
         assert w <= 1480, w                             # andere Seiten: begrenzt
+        for tab in ("files", "history", "spools", "calib", "settings"):
+            page.click(f"[data-tab={tab}]")
+            page.wait_for_timeout(300)
+            w = page.evaluate("[document.querySelector('.main-col').getBoundingClientRect().width, document.querySelector('.tab:not([hidden])').id]")
+            assert w[0] <= 1480, (tab, w)
+        page.click("[data-tab=files]")
+        page.wait_for_timeout(300)
+        page.screenshot(path=os.path.join(OUT, "41_breitbild_dateien.png"))
         page.screenshot(path=os.path.join(OUT, "39_breitbild_einstellungen.png"))
         page.close()
 
