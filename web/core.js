@@ -161,6 +161,7 @@ const JOB_LABEL = {
 };
 
 const App = {
+  version: "0.9.0",          // bei einem Release mit klippy_extras/monolith.py SOFTWARE_VERSION hochzählen
   api: null,
   state: {},
   role: "zuschauer",
