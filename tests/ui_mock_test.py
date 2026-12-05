@@ -789,10 +789,12 @@ def main():
         page.goto(url)
         page.wait_for_function("document.querySelector('#print-file').textContent.includes('halterung')", timeout=15000)
         w = page.evaluate("document.querySelector('.main-col').getBoundingClientRect().width")
-        assert w <= 1480, w
+        assert w > 2000, w                              # Übersicht: volle Breite
         page.screenshot(path=os.path.join(OUT, "38_breitbild_uebersicht.png"))
         page.evaluate("showTab('settings-startseq')")
         page.wait_for_timeout(400)
+        w = page.evaluate("document.querySelector('.main-col').getBoundingClientRect().width")
+        assert w <= 1480, w                             # andere Seiten: begrenzt
         page.screenshot(path=os.path.join(OUT, "39_breitbild_einstellungen.png"))
         page.close()
 

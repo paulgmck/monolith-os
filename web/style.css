@@ -874,3 +874,6 @@ main.has-sidenav { display: grid; grid-template-columns: 250px minmax(0, 1fr); g
 .br-title { font-weight: 600; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .bell-rules li.off .br-main { opacity: .55; }
 .br-toggle, .br-always { white-space: nowrap; padding-top: 2px; }
+
+/* Übersicht nutzt große Bildschirme voll aus (Kamera, Schichtansicht, mehrere Spalten) */
+body[data-page="overview"] { --page-max: 2560px; }
