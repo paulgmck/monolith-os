@@ -1048,7 +1048,7 @@ def main():
         page.click("#fw-build")
         page.wait_for_selector("#fw-download", timeout=5000)
         assert "Compiling" in page.text_content("#fw-log") or True
-        assert "neuem Namen" in page.text_content(".fw-steps")
+        assert "Name muss neu sein" in page.text_content(".fw-steps")
         assert any(mm["method"] == "server.monolith.post_firmware" and mm["params"]["preset"] == "creality_422" for mm in sent)
         page.locator("[data-widget=firmware]").screenshot(path=os.path.join(OUT, "29_firmware.png"))
         with page.expect_download() as fdl:

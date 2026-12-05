@@ -190,11 +190,12 @@ def kconfig_text(lines):
 
 
 def firmware_filename(preset, now=None):
-    """Creality-Bootloader flasht nur Dateien mit neuem Namen; BTT will firmware.bin."""
+    """Creality-Bootloader flasht nur Dateien mit neuem Namen; BTT will firmware.bin.
+    Kurzer Name im 8.3-Format (fwTTHHMM.bin) – manche Bootloader lesen keine langen Namen."""
     flash = preset.get("flash") if preset else "sd_firmware"
     ext = os.path.splitext(preset.get("output", "klipper.bin"))[1] if preset else ".bin"
     if flash == "sd_unique":
-        return time.strftime("firmware-%Y%m%d-%H%M%S", time.localtime(now)) + ext
+        return time.strftime("fw%d%H%M", time.localtime(now)) + ext
     if flash == "uf2":
         return "klipper.uf2"
     return "firmware" + ext

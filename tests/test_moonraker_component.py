@@ -216,7 +216,7 @@ class FirmwareTest(unittest.TestCase):
 
     def test_filenames(self):
         neo = comp.firmware_preset("creality_422")
-        self.assertRegex(comp.firmware_filename(neo, now=0), r"^firmware-\d{8}-\d{6}\.bin$")
+        self.assertRegex(comp.firmware_filename(neo, now=0), r"^fw\d{6}\.bin$")
         self.assertEqual(comp.firmware_filename(comp.firmware_preset("skr_mini_e3_v3")), "firmware.bin")
         self.assertEqual(comp.firmware_filename(comp.firmware_preset("rp2040_usb")), "klipper.uf2")
 

@@ -5,9 +5,10 @@
 
 const FLASH_HELP = {
   sd_unique: [
-    "Datei auf eine leere microSD-Karte kopieren (FAT32). Den Dateinamen nicht ändern – das Board spielt nur Dateien mit neuem Namen auf.",
-    "Drucker ausschalten, Karte in den Drucker stecken, wieder einschalten.",
-    "Etwa 30 Sekunden warten (das Display bleibt dabei oft dunkel). Danach Karte entfernen.",
+    "microSD-Karte frisch formatieren (FAT32, Zuordnungseinheit 4096 Byte) und nur diese eine Datei draufkopieren. Der Name muss neu sein – das Board spielt keine Datei auf, deren Namen es schon kennt.",
+    "USB-Kabel zum Pi abziehen (sonst startet das Board nicht neu). Drucker ausschalten, Karte einstecken, einschalten und 1 Minute warten.",
+    "Drucker aus, Karte raus, USB wieder einstecken, Drucker an und unten „Klipper neu verbinden“ klicken.",
+    "Kontrolle: Oben beim Drucker-Board steht jetzt die neue Version. Manche Boards (z. B. mit GD32-Chip) benennen die Datei nicht in .CUR um. Bleibt die alte Version stehen, wurde die Datei nicht übernommen – Karte neu formatieren und noch einmal versuchen.",
   ],
   sd_firmware: [
     "Datei als firmware.bin auf eine leere microSD-Karte kopieren (FAT32).",
