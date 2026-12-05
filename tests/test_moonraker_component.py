@@ -6,6 +6,8 @@ import sys
 import tempfile
 import types
 import unittest
+import json
+import pathlib
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "moonraker_components"))
 import monolith as comp  # noqa: E402
@@ -171,6 +173,33 @@ class DiagnosticsTest(unittest.TestCase):
         self.assertNotIn(b"a", out)
 
 
+class SecretTest(unittest.TestCase):
+    def test_secret_json(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = pathlib.Path(d) / "moonraker.secrets"
+            self.assertTrue(comp.store_secret(p, "tgram://123:abc/456"))
+            self.assertEqual(json.loads(p.read_text())["monolith_notify"]["url"], "tgram://123:abc/456")
+            self.assertEqual(oct(p.stat().st_mode & 0o777), "0o600")
+            # vorhandene JSON-Einträge bleiben erhalten
+            p.write_text(json.dumps({"mqtt": {"password": "x"}}))
+            comp.store_secret(p, "ntfy://ntfy.sh/a")
+            data = json.loads(p.read_text())
+            self.assertEqual(data["mqtt"], {"password": "x"})
+            comp.store_secret(p, "")
+            self.assertNotIn("monolith_notify", json.loads(p.read_text()))
+            # INI-Datei wird nicht angefasst -> Rückfall auf Klartext in der .conf
+            p.write_text("[mqtt]\npassword = x\n# Kommentar\n")
+            self.assertFalse(comp.store_secret(p, "ntfy://ntfy.sh/a"))
+            self.assertIn("# Kommentar", p.read_text())
+
+    def test_conf_uses_secret(self):
+        c = comp.build_notify_conf("tgram://123:abc/456", ["complete"], use_secret=True)
+        self.assertIn("url: {secrets.monolith_notify.url}", c)
+        self.assertNotIn("123:abc", c)
+        with self.assertRaises(ValueError):
+            comp.build_notify_conf("keine-adresse", ["complete"])
+
+
 class FirmwareTest(unittest.TestCase):
     def test_presets_valid(self):
         for p in comp.FIRMWARE_PRESETS:
@@ -208,6 +237,26 @@ class FirmwareTest(unittest.TestCase):
     def test_admin_only(self):
         self.assertIsNotNone(comp.decide("bediener", "/server/monolith/firmware", "POST", {}))
         self.assertIsNotNone(comp.decide("zuschauer", "/server/monolith/firmware", "GET", {}))
+
+
+class BedienerLimitsTest(unittest.TestCase):
+    def test_admin_only_writes(self):
+        for path in ("/server/database/restore", "/server/database/backup", "/server/database/compact",
+                     "/server/restart", "/server/webcams/item"):
+            self.assertIsNotNone(comp.decide("bediener", path, "POST", {}), path)
+            self.assertIsNone(comp.decide("admin", path, "POST", {}), path)
+        self.assertIsNone(comp.decide("bediener", "/server/webcams/list", "GET", {}))
+        self.assertIsNone(comp.decide("bediener", "/server/database/item", "POST", {"namespace": "monolith_user"}))
+        self.assertIsNone(comp.decide("bediener", "/printer/firmware_restart", "POST", {}))
+
+    def test_first_user_becomes_admin(self):
+        with tempfile.TemporaryDirectory() as d:
+            store = comp.RoleStore(pathlib.Path(d) / "roles.json")
+            fake = types.SimpleNamespace(store=store)
+            comp.MonolithComponent._on_user_created(fake, {"username": "paul"})
+            comp.MonolithComponent._on_user_created(fake, {"username": "gast"})
+            self.assertEqual(store.role_for("paul"), "admin")
+            self.assertEqual(store.role_for("gast"), "zuschauer")
 
 
 class GuardTest(unittest.TestCase):

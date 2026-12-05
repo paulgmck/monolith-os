@@ -69,6 +69,8 @@ ADMIN_ONLY = {
     "/server/monolith/diagnostics",
     "/server/monolith/firmware",
 }
+# Nur Admins dürfen hier etwas ändern (Lesen dürfen Bediener)
+ADMIN_WRITE = {"/server/restart", "/server/webcams/item", "/server/config"}
 FILE_WRITE_ENDPOINTS = {
     "/server/files/upload", "/server/files/delete_file", "/server/files/move",
     "/server/files/copy", "/server/files/directory", "/server/files/zip",
@@ -110,6 +112,11 @@ def decide(role, path, method, args):
 
     if role == "bediener":
         if path in ADMIN_ONLY:
+            return denied
+        # Datenbank-Sicherungen/-Wiederherstellung, Moonraker-Neustart und
+        # Kamera-Einstellungen sind Verwaltung
+        if method != "GET" and (path in ADMIN_WRITE or
+                                (path.startswith("/server/database/") and path != "/server/database/item")):
             return denied
         if path == "/access/user" and method in ("POST", "DELETE"):
             return denied
@@ -265,20 +272,53 @@ class RoleStore:
         os.replace(tmp, self.path)
 
 
-def build_notify_conf(url, events):
+SECRET_SECTION = "monolith_notify"
+
+
+def build_notify_conf(url, events, use_secret=False):
+    """use_secret: die Adresse (enthält Tokens) steht in moonraker.secrets
+    außerhalb des config-Ordners – den config-Ordner kann jeder angemeldete
+    Benutzer herunterladen."""
     events = [e for e in events if e in NOTIFY_EVENTS]
     if not url or not events:
         return "# Keine Benachrichtigungen eingerichtet (MonolithONE-App)\n"
     if "\n" in url or "\r" in url:
         raise ValueError("Ungültige Adresse")
+    if not re.match(r"\w+?://", url):
+        raise ValueError("Ungültige Adresse (erwartet z. B. ntfy://…)")
     return (
         "# Automatisch erzeugt von der MonolithONE-App – nicht von Hand ändern\n"
         "[notifier monolith]\n"
         "url: %s\n"
         "events: %s\n"
         "title: MonolithONE – {event_name}\n"
-        "body: {event_message}\n" % (url, ", ".join(events))
+        "body: {event_message}\n" % ("{secrets.%s.url}" % SECRET_SECTION if use_secret else url, ", ".join(events))
     )
+
+
+def store_secret(path, url):
+    """Adresse in moonraker.secrets (JSON) ablegen. Gibt False zurück, wenn die
+    Datei schon im INI-Format existiert – die wird nicht angefasst."""
+    path = pathlib.Path(path)
+    data = {}
+    if path.exists():
+        text = path.read_text()
+        if text.strip():
+            try:
+                data = json.loads(text)
+            except ValueError:
+                return False
+            if not isinstance(data, dict):
+                return False
+    if url:
+        data[SECRET_SECTION] = {"url": url}
+    else:
+        data.pop(SECRET_SECTION, None)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(data, indent=2))
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, path)
+    return True
 
 
 # ===================================================================== Sicherungen
@@ -451,6 +491,8 @@ class MonolithComponent:
             self._handle_notifications)
         self.server.register_event_handler(
             "authorization:user_deleted", self._on_user_deleted)
+        self.server.register_event_handler(
+            "authorization:user_created", self._on_user_created)
 
         self.data_path = data_path
         self.backups = BackupStore(data_path / "config", data_path / "monolith" / "backups")
@@ -547,9 +589,13 @@ class MonolithComponent:
             url = web_request.get_str("url", "").strip()
             events = web_request.get_list("events", [])
             try:
-                conf = build_notify_conf(url, events)
+                build_notify_conf(url, events)               # nur prüfen
+                secret_ok = store_secret(self.data_path / "moonraker.secrets", url)
+                conf = build_notify_conf(url, events, use_secret=secret_ok)
             except ValueError as e:
                 raise self.server.error(str(e), 400)
+            except OSError as e:
+                raise self.server.error("Konnte nicht speichern: %s" % e, 500)
             self.notify_conf_path.write_text(conf)
             self.notify_settings_path.parent.mkdir(parents=True, exist_ok=True)
             self.notify_settings_path.write_text(
@@ -704,6 +750,17 @@ class MonolithComponent:
             self.fw["error"] = firmware_error_hint(self.fw["log"], str(e))
         self.fw["state"] = "done" if ok else "error"
         self._fw_log("== Fertig: %s ==" % self.fw["file"] if ok else "== Fehler: %s ==" % self.fw.get("error"))
+
+    def _on_user_created(self, user):
+        """Der allererste Benutzer wird fest Admin – egal mit welchem Programm er
+        angelegt wurde. Sonst wäre jeder weitere Benutzer auch Admin, bis
+        jemand Rollen vergibt."""
+        name = user.get("username") if isinstance(user, dict) else None
+        if name and not self.store.roles:
+            try:
+                self.store.set_role(name, "admin")
+            except ValueError:
+                pass
 
     def _on_user_deleted(self, user):
         name = user.get("username") if isinstance(user, dict) else None
