@@ -1,0 +1,48 @@
+# Baut Klipper-Firmware für mehrere Klipper-Versionen, um herauszufinden,
+# ab welcher Version ein Board nicht mehr antwortet. Nur manuell starten.
+name: Firmware-Testbau
+
+on:
+  workflow_dispatch:
+    inputs:
+      refs:
+        description: "Klipper-Versionen (Tags oder Commits, mit Leerzeichen getrennt)"
+        default: "v0.12.0 v0.13.0 v0.14.0 master"
+      config:
+        description: "Kconfig-Zeilen, mit ; getrennt"
+        default: "CONFIG_MACH_STM32=y;CONFIG_MACH_STM32F103=y;CONFIG_STM32_FLASH_START_7000=y;CONFIG_STM32_SERIAL_USART1=y"
+      name:
+        description: "Kurzname für die Dateien"
+        default: "creality422"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Werkzeuge
+        run: sudo apt-get update -q && sudo apt-get install -y -q gcc-arm-none-eabi libnewlib-arm-none-eabi binutils-arm-none-eabi
+      - name: Klipper holen
+        run: git clone -q https://github.com/Klipper3d/klipper.git klipper
+      - name: Bauen
+        env:
+          REFS: ${{ inputs.refs }}
+          CONFIG: ${{ inputs.config }}
+          NAME: ${{ inputs.name }}
+        run: |
+          mkdir -p dist
+          cd klipper
+          for ref in $REFS; do
+            case "$ref" in *[!A-Za-z0-9._-]*) echo "Ungültig: $ref"; exit 1;; esac
+            git checkout -q "$ref"
+            make -s clean >/dev/null 2>&1 || true
+            echo "$CONFIG" | tr ';' '\n' > .config
+            make -s olddefconfig
+            make -s -j4
+            safe=$(echo "$ref" | tr '/' '-')
+            cp out/klipper.bin "../dist/${NAME}-${safe}.bin"
+            echo "$ref: $(stat -c %s out/klipper.bin) Byte, $(git describe --tags --always)" | tee -a ../dist/LIESMICH.txt
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware-${{ inputs.name }}
+          path: dist/
