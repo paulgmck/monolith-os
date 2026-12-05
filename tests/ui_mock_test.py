@@ -527,24 +527,26 @@ def main():
         page.wait_for_function("window.printQueue.items.length === 1")
         assert any(m["method"] == "printer.print.start" and m["params"]["filename"] == q_names[1] for m in sent)
         page.click("[data-widget=queue] [data-q=del]")
-        page.wait_for_selector("[data-widget=queue][hidden]", state="attached")
+        page.wait_for_selector("[data-widget=queue] >> text=Leer.")      # bleibt sichtbar, mit Hinweis
         for ws in h.sockets:
             ws.send(json.dumps({"jsonrpc": "2.0", "method": "notify_status_update", "params": [{"print_stats": {"state": "printing"}}, 1]}))
         page.click("[data-tab=files]")
         # Oberfläche anpassen: Spalten, Reihenfolge, Ein-/Ausblenden je Gerätegröße
         page.click("[data-tab=overview]")
         page.wait_for_timeout(300)
-        # Gleich hohe Kacheln: Druck und Kamera stehen in Zeile 1 nebeneinander
+        # Spalten beginnen oben bündig; Übersicht passt auf eine Bildschirmhöhe (Desktop)
         bp = page.locator("[data-widget=print]").bounding_box(); bc = page.locator("[data-widget=camera]").bounding_box()
-        assert abs(bp["y"] - bc["y"]) < 2 and abs(bp["height"] - bc["height"]) < 2, (bp, bc)
+        assert abs(bp["y"] - bc["y"]) < 2, (bp, bc)
+        assert page.evaluate("document.querySelector('#tab-overview').classList.contains('fit')")
+        assert page.evaluate("document.documentElement.scrollHeight <= innerHeight + 1")
         page.click("#layout-edit")
         page.wait_for_selector("#layout-dialog[open] .ld-col")
         assert page.get_attribute("#layout-dialog [data-dev=desktop]", "aria-pressed") == "true"   # 1280 px = Desktop
-        assert page.locator("#layout-dialog .ld-col").count() == 2
+        assert page.locator("#layout-dialog .ld-col").count() == 3
         page.uncheck("#layout-dialog [data-toggle=maintenance]")
         assert not page.is_visible("[data-widget=maintenance]")
-        page.click("#layout-dialog [data-ncols='3']")
-        assert page.locator("#layout-dialog .ld-col").count() == 3
+        page.click("#layout-dialog [data-ncols='2']")
+        assert page.locator("#layout-dialog .ld-col").count() == 2
         page.click("#layout-dialog .ld-item[data-id=console] [data-mv=up]")
         page.screenshot(path=os.path.join(OUT, "15_oberflaeche_anpassen.png"))
         page.click("#layout-dialog [data-dev=mobile]")
@@ -554,10 +556,12 @@ def main():
         page.click("#layout-dialog [data-ld-done]")
         page.wait_for_timeout(700)
         cols = page.evaluate("getComputedStyle(document.querySelector('#tab-overview')).gridTemplateColumns.split(' ').length")
-        assert cols == 3, cols
-        lay = [m for m in sent if m["method"] == "server.database.post_item" and m["params"]["namespace"] == "monolith_user"]
-        assert lay and len(lay[-1]["params"]["value"]["tabs"]["overview"]["desktop"]["cols"]) == 3, lay[-1:]
-        page.screenshot(path=os.path.join(OUT, "15b_drei_spalten.png"), full_page=True)
+        assert cols == 2, cols
+        assert page.locator("#tab-overview > .lay-col").count() == 2
+        lay = [m for m in sent if m["method"] == "server.database.post_item" and m["params"]["namespace"] == "monolith_user"
+               and m["params"]["key"].startswith("layout_")]
+        assert lay and len(lay[-1]["params"]["value"]["tabs"]["overview"]["desktop"]["cols"]) == 2, lay[-1:]
+        page.screenshot(path=os.path.join(OUT, "15b_zwei_spalten.png"), full_page=True)
         # zurück auf Standard
         page.click("#layout-edit"); page.click("#layout-dialog [data-ld-reset]"); page.click("#layout-dialog [data-ld-done]")
         page.wait_for_timeout(300)
@@ -1089,7 +1093,7 @@ def main():
             ws.send(json.dumps({"jsonrpc": "2.0", "method": "notify_status_update", "params": [{
                 "print_stats": {"state": "complete"}, "filament_switch_sensor filament": {"filament_detected": True}}, 1]}))
         page.wait_for_selector("#pause-panel", state="hidden")
-        assert page.is_hidden("[data-widget=objects]")
+        page.wait_for_selector("[data-widget=objects].is-empty")        # bleibt sichtbar, mit Erklärung
         # Extruder-Karte (Druck ist fertig, Düse heiß)
         for ws in h.sockets:
             ws.send(json.dumps({"jsonrpc": "2.0", "method": "notify_status_update", "params": [{

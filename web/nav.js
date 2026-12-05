@@ -33,6 +33,7 @@ function showTab(name) {
   $("#page-title").textContent = TAB_TITLE[main] || "";
   $$(".tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === main));
   $$(".tab").forEach((t) => (t.hidden = t.id !== "tab-" + main));
+  if (main === "overview" && window.layout) requestAnimationFrame(() => layout.fitAll());
   $("#layout-edit").hidden = !!SIDENAV[main];
   renderSidenav(main, sub);
   if (main === "history") loadHistory();

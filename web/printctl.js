@@ -167,18 +167,32 @@ class PrintControls {
     const objects = eo.objects || [];
     const excluded = new Set(eo.excluded_objects || []);
     const active = this.printing();
-    card.hidden = !(active && objects.length);
-    if (card.hidden) { this.objKey = null; return; }
     const map = this.q("#objects-map");
+    if (!(active && objects.length)) {
+      // Kachel bleibt sichtbar – mit Erklärung statt leerer Fläche
+      const key = active ? "noobj" : "idle";
+      if (this.objKey === key) return;
+      this.objKey = key;
+      map.innerHTML = "";
+      this.q("#objects-count").textContent = "–";
+      this.q("#objects-list").innerHTML = `<li class="obj-empty muted small">${active
+        ? "Diese Datei enthält keine Objektdaten. Im Slicer „Objekte beschriften“ einschalten (PrusaSlicer: Druckeinstellungen → Ausgabeoptionen → Objekte beschriften)."
+        : "Misslingt beim Drucken ein Teil, lässt es sich hier überspringen – der Rest druckt weiter."}</li>`;
+      card.classList.add("is-empty");
+      return;
+    }
+    card.classList.remove("is-empty");
     if (App.scrolling && map.childElementCount) return;
-    const key = JSON.stringify([objects.map((o) => o.name), [...excluded], eo.current_object, map.clientWidth, App.can("bediener")]);
+    const key = JSON.stringify([objects.map((o) => o.name), [...excluded], eo.current_object, map.clientWidth, map.clientHeight, App.can("bediener")]);
     if (key === this.objKey) return;
     this.objKey = key;
     const th = App.state.toolhead || {};
     const m = App.state.monolith || {};
     const bed = (th.axis_maximum && [th.axis_maximum[0], th.axis_maximum[1]]) || m.bed_size || [235, 235];
     const avail = map.clientWidth || 300, pad = 6;
-    const scale = Math.min((avail - 2 * pad) / bed[0], 260 / bed[1]);
+    // Übersicht auf einer Bildschirmhöhe: Karte so hoch, wie Platz ist
+    const availH = card.closest(".fit") ? Math.max(80, map.clientHeight - 2 * pad) : 260;
+    const scale = Math.min((avail - 2 * pad) / bed[0], availH / bed[1]);
     const W = bed[0] * scale + 2 * pad, H = bed[1] * scale + 2 * pad;
     const X = (x) => pad + x * scale, Y = (y) => pad + (bed[1] - y) * scale;
     const edit = App.can("bediener");

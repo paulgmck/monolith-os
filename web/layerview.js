@@ -35,7 +35,8 @@ class LayerView {
     if (!this.card) return;
     const ps = App.state.print_stats || {};
     const file = ps.filename || "";
-    this.card.hidden = !file;
+    this.q("#lv-empty").hidden = !!file;
+    this.card.classList.toggle("is-empty", !file);
     if (!file) return;
     // Erst laden, wenn die Karte wirklich zu sehen ist (spart Download und Speicher am Handy)
     const visible = !this.card.classList.contains("widget-hidden") && !this.card.closest(".tab[hidden]");
@@ -126,7 +127,7 @@ class LayerView {
     const idx = this.live ? this.liveIndex(pos === Infinity ? L[L.length - 1].start : pos) : Math.min(this.viewIdx, L.length - 1);
     const th = App.state.toolhead || {};
     const tp = th.position || [];
-    const key = [idx, this.live ? pos : -1, printing ? Math.round(tp[0] * 2) + "," + Math.round(tp[1] * 2) : "", this.canvas.parentElement.clientWidth].join("|");
+    const key = [idx, this.live ? pos : -1, printing ? Math.round(tp[0] * 2) + "," + Math.round(tp[1] * 2) : "", this.canvas.parentElement.clientWidth, this.canvas.parentElement.clientHeight].join("|");
     if (!force && key === this.drawKey) return;
     this.drawKey = key;
     this.slider.value = idx + 1;
@@ -136,11 +137,16 @@ class LayerView {
 
     // Größe und Maßstab: Teile mit etwas Rand, Seitenverhältnis bleibt
     const cv = this.canvas, box = cv.parentElement;
-    const w = box.clientWidth || 300;
+    const fit = !!this.card.closest(".fit");          // Übersicht auf einer Bildschirmhöhe
     const [bx0, by0, bx1, by1] = this.data.bounds;
     const pad = Math.max(bx1 - bx0, by1 - by0) * 0.06 + 2;
     const mw = bx1 - bx0 + 2 * pad, mh = by1 - by0 + 2 * pad;
-    const h = Math.min(Math.round(w * (mh / mw)), Math.round(w * 1.1), 520);
+    let w = box.clientWidth || 300, h;
+    if (fit) {
+      const bh = Math.max(60, box.clientHeight);
+      w = Math.min(w, Math.round(bh * (mw / mh)));
+      h = Math.min(bh, Math.round(w * (mh / mw)));
+    } else h = Math.min(Math.round(w * (mh / mw)), Math.round(w * 1.1), 520);
     const scale = Math.min(w / mw, h / mh);
     const dpr = window.devicePixelRatio || 1;
     if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {

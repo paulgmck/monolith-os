@@ -88,7 +88,7 @@
         <button class="btn btn-small btn-warn" data-restore-good hidden>Letzte funktionierende Version wiederherstellen</button></div>
     </div>
     <!-- ============================================================ Übersicht -->
-    <section id="tab-overview" class="tab grid">
+    <section id="tab-overview" class="tab grid" data-columns data-fit>
       <section data-widget="print" data-title="Druck" class="card widget card-hero">
         <div class="hero">
           <div class="hero-layers" id="print-layers" role="img" aria-label="Fortschritt: 0 %"></div>
@@ -149,10 +149,11 @@
         </div>
       </section>
 
-      <section data-widget="queue" data-title="Warteschlange" class="card widget" hidden></section>
+      <section data-widget="queue" data-title="Warteschlange" class="card widget grows"></section>
 
-      <section data-widget="layers" data-title="Schichtansicht" class="card widget" hidden>
+      <section data-widget="layers" data-title="Schichtansicht" class="card widget grows">
         <div class="card-head"><h2>Schichtansicht</h2><span id="lv-layer" class="muted small"></span></div>
+        <p id="lv-empty" class="muted small">Zeigt während des Drucks die aktuelle Schicht von oben – was schon gedruckt ist und was noch kommt.</p>
         <div class="lv-wrap"><canvas id="lv-canvas" role="img" aria-label="Schichtansicht"></canvas></div>
         <p id="lv-msg" class="muted small" hidden></p>
         <div class="row tight lv-ctl">
@@ -162,7 +163,7 @@
         <p class="muted small lv-legend"><span class="lv-sw done"></span>gedruckt <span class="lv-sw todo"></span>noch offen <span class="lv-sw prev"></span>Schicht darunter</p>
       </section>
 
-      <section data-widget="objects" data-title="Objekte" class="card widget" hidden>
+      <section data-widget="objects" data-title="Objekte" class="card widget grows">
         <div class="card-head"><h2>Objekte <span class="muted small">– misslungene Teile überspringen</span></h2>
           <span id="objects-count" class="pill">–</span></div>
         <div class="objects-layout">
@@ -171,7 +172,7 @@
         </div>
       </section>
 
-      <section data-widget="camera" data-title="Kamera" class="card widget" id="camera-card" hidden>
+      <section data-widget="camera" data-title="Kamera" class="card widget grows" id="camera-card" hidden>
         <div class="card-head">
           <h2>Kamera</h2>
           <div class="row tight">
@@ -185,7 +186,7 @@
         </div>
       </section>
 
-      <section data-widget="temps" data-title="Temperaturen" class="card widget">
+      <section data-widget="temps" data-title="Temperaturen" class="card widget grows">
         <div class="card-head"><h2>Temperaturen</h2>
           <div class="seg" id="chart-range" aria-label="Zeitraum">
             <button data-min="5">5 min</button>
@@ -307,7 +308,7 @@
       <section data-widget="maintenance" data-title="Wartung" class="card widget" data-need="bediener">
         <div class="card-head"><h2>Wartung</h2></div>
         <div id="maint-list"></div>
-        <div class="row">
+        <div class="row maint-actions">
           <button class="btn" data-gcode="MONOLITH_SELFTEST">Selbsttest</button>
           <button class="btn" data-gcode="MONOLITH_MESH">Bett vermessen</button>
           <button class="btn" data-gcode="MONOLITH_INFO">Geräteinfo</button>
@@ -316,7 +317,7 @@
         <p id="selftest" class="muted">Selbsttest: noch nicht ausgeführt</p>
       </section>
 
-      <section data-widget="console" data-title="Konsole" class="card widget">
+      <section data-widget="console" data-title="Konsole" class="card widget grows">
         <div class="card-head"><h2>Konsole</h2></div>
         <pre id="console" class="console" aria-live="polite"></pre>
         <form id="console-form" class="row" data-need="bediener">

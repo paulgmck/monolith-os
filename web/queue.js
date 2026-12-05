@@ -93,8 +93,14 @@ class PrintQueue {
     const key = JSON.stringify([this.items, idle, st, App.can("bediener")]);
     if (key === this.key) return;
     this.key = key;
-    card.hidden = !this.items.length;
-    if (!this.items.length) return;
+    card.classList.toggle("is-empty", !this.items.length);
+    if (!this.items.length) {
+      card.innerHTML = `<div class="card-head"><h2>Warteschlange</h2></div>
+        <p class="muted small">Leer. In <a href="#files" data-go="files">Dateien</a> „Einreihen“ wählen – nach jedem Druck fragt die App, ob das Bett frei ist, und startet den nächsten.</p>`;
+      const go = card.querySelector("[data-go]");
+      if (go) go.onclick = (e) => { e.preventDefault(); showTab("files"); };
+      return;
+    }
     const can = App.can("bediener");
     const total = this.items.reduce((s, x) => s + (x.est || 0), 0);
     const next = this.items[0];

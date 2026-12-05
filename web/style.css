@@ -884,3 +884,55 @@ main.has-sidenav { display: grid; grid-template-columns: 250px minmax(0, 1fr); g
 /* Übersicht nutzt große Bildschirme voll aus (Kamera, Schichtansicht, mehrere Spalten) */
 /* direkt am sichtbaren Reiter festgemacht – unabhängig davon, ob ein Skript mitspielt */
 body:has(#tab-overview:not([hidden])) { --page-max: 2560px; }
+
+/* ================================================================ Übersicht
+   Echte Spalten (layout.js legt div.lay-col an). Kompakter als die anderen Seiten.
+   Auf Desktop/Breitbild (.fit) passt alles auf eine Bildschirmhöhe: Kacheln mit
+   Kamera, Diagramm, Konsole, Listen (.grows) teilen sich den freien Platz. */
+#tab-overview { gap: 14px; align-items: start; }
+#tab-overview .lay-col { display: flex; flex-direction: column; gap: 14px; min-width: 0; min-height: 0; align-self: stretch; }
+#tab-overview .lay-col > .widget:last-child { flex-grow: 1; }
+#tab-overview .card { padding: 14px 16px; }
+#tab-overview .card-head { margin-bottom: 4px; min-height: 26px; }
+#tab-overview .card-hero { padding: 16px; }
+#tab-overview .hero { gap: 18px; }
+#tab-overview .hero-layers { min-height: 160px; }
+#tab-overview .hero-file { font-size: 1.45rem; }
+#tab-overview .hero-pct { font-size: 3.2rem; margin: 0 0 2px; }
+#tab-overview .hero-pct small { font-size: 1.4rem; }
+#tab-overview .card-hero .stats dd { font-size: 1.02rem; }
+#tab-overview .card-hero .stats { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px 12px; }
+#tab-overview .jog { grid-template-rows: repeat(3, 38px); gap: 5px; margin-top: 6px; }
+#tab-overview .row { gap: 6px; }
+#tab-overview .console { height: 180px; }
+#tab-overview .chart { height: 150px; margin-top: 4px; }
+#tab-overview .camera-frame { min-height: 0; }
+#lv-empty { margin: 0; }
+#tab-overview [data-widget="layers"].is-empty .lv-wrap, #tab-overview [data-widget="layers"].is-empty .lv-ctl,
+#tab-overview [data-widget="layers"].is-empty .lv-legend, #tab-overview [data-widget="layers"].is-empty #lv-msg,
+#tab-overview [data-widget="objects"].is-empty #objects-map { display: none !important; }
+#tab-overview .is-empty .objects-list { max-height: none !important; }
+#tab-overview.fit [data-widget="objects"].is-empty .objects-layout { flex: 0 0 auto; }
+#tab-overview .maint-actions .btn { padding: 5px 10px; font-size: .85rem; }
+#tab-overview #selftest { margin: 4px 0 0; font-size: .85rem; }
+.obj-empty { border: 0 !important; padding: 0 !important; line-height: 1.45; }
+
+/* Eine Bildschirmhöhe */
+#tab-overview.fit { align-items: stretch; overflow: hidden; }
+#tab-overview.fit .lay-col { height: 100%; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+/* Feste Kacheln behalten ihre Höhe; wird es zu eng, scrollt nur diese Spalte */
+#tab-overview.fit .lay-col > .widget { flex: 0 0 auto; min-height: 0; }
+#tab-overview.fit .lay-col > .widget.grows:not(.is-empty) { flex: 1 1 0; min-height: 130px; overflow: hidden; }
+#tab-overview.fit [data-widget="queue"]:not(.is-empty), #tab-overview.fit [data-widget="objects"] { overflow: auto; }
+#tab-overview.fit .lay-col > .widget:last-child { flex-grow: 1; }
+#tab-overview.fit .camera-frame { flex: 1 1 0; aspect-ratio: auto; min-height: 60px; }
+#tab-overview.fit .console { flex: 1 1 0; height: auto; min-height: 50px; }
+#tab-overview.fit .chart { flex: 1 1 0; height: auto; min-height: 90px; }
+#tab-overview.fit [data-widget="layers"] .lv-wrap { flex: 1 1 0; min-height: 50px; position: relative; display: grid; place-items: center; }
+#tab-overview.fit [data-widget="layers"] .lv-wrap canvas { position: absolute; }
+#tab-overview.fit [data-widget="objects"] .objects-layout { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+#tab-overview.fit #objects-map { flex: 1 1 0; min-height: 60px; max-width: none; display: grid; place-items: center; }
+#tab-overview.fit .objects-list { max-height: 40%; flex: 0 1 auto; }
+#tab-overview.fit [data-widget="queue"] .queue-list { overflow: auto; }
+#tab-overview.fit .hero-layers { min-height: 0; }
+main:has(#tab-overview.fit) { padding-bottom: 12px; }

@@ -56,7 +56,9 @@ class TempChart {
     for (const s of data) for (const se of this.series) {
       vmax = Math.max(vmax, s[se.key] || 0, s[se.targetKey] || 0);
     }
-    const step = vmax > 150 ? 50 : 25;
+    let step = vmax > 150 ? 50 : 25;
+    // niedriges Diagramm (Übersicht auf einer Bildschirmhöhe): weniger Linien, damit nichts überlappt
+    while ((h - pad.t - pad.b) / Math.ceil((vmax + 5) / step) < 20 && step < 400) step *= 2;
     vmax = Math.ceil((vmax + 5) / step) * step;
 
     const x = (t) => pad.l + ((t - t0) / (now - t0 || 1)) * (w - pad.l - pad.r);

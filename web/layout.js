@@ -20,10 +20,11 @@ const DEVICES = [
 /* Standard-Spaltenzahl je Seite und Gerät; optional feste Startaufteilung */
 const PAGE_DEFAULTS = {
   overview: {
-    cols: { mobile: 1, tablet: 2, desktop: 2, wide: 3 },
+    cols: { mobile: 1, tablet: 2, desktop: 3, wide: 4 },
     preset: {
-      2: [["print", "queue", "objects", "temps", "maintenance"], ["camera", "layers", "motion", "extruder", "console"]],
-      3: [["print", "queue", "objects", "extruder", "maintenance"], ["camera", "layers", "temps"], ["motion", "console"]],
+      2: [["print", "temps", "extruder", "maintenance", "queue"], ["camera", "motion", "layers", "objects", "console"]],
+      3: [["print", "maintenance", "queue"], ["camera", "temps", "layers"], ["motion", "extruder", "objects", "console"]],
+      4: [["print", "maintenance"], ["camera", "temps"], ["motion", "extruder"], ["layers", "objects", "queue", "console"]],
     },
   },
   files: { cols: { mobile: 1, tablet: 1, desktop: 1, wide: 1 } },
@@ -68,7 +69,13 @@ class LayoutManager {
     window.addEventListener("resize", () => {
       const d = this.currentDevice();
       if (d !== this.device) { this.device = d; this.applyAll(); }
+      this.fitAll();
     });
+    // Kopf- oder Seitenleiste ändert ihre Höhe (Banner, Umbruch): Übersicht neu einpassen
+    if (window.ResizeObserver) {
+      const ro = new ResizeObserver(() => this.fitAll());
+      document.querySelectorAll(".appbar, .pagebar").forEach((el) => ro.observe(el));
+    }
   }
 
   currentDevice() {
@@ -77,9 +84,25 @@ class LayoutManager {
   }
   dev(id) { return DEVICES.find((d) => d.id === id); }
   tabs() { return [...document.querySelectorAll(".tab:not([data-sidenav])")]; }
-  widgetsOf(tabEl) { return [...tabEl.querySelectorAll(":scope > .widget")]; }
+  widgetsOf(tabEl) { return [...tabEl.querySelectorAll(":scope > .widget, :scope > .lay-col > .widget")]; }
   tabName(tabEl) { return tabEl.id.replace("tab-", ""); }
-  title(tabEl, id) { const w = tabEl.querySelector(`:scope > [data-widget="${id}"]`); return (w && w.dataset.title) || id; }
+  title(tabEl, id) { const w = this.widgetsOf(tabEl).find((x) => x.dataset.widget === id); return (w && w.dataset.title) || id; }
+
+  /** Übersicht auf Desktop/Breitbild: alles auf einen Bildschirm, ohne Scrollen.
+   *  Die Spalten bekommen die freie Höhe, Kacheln mit Kamera/Diagramm/Liste teilen sich den Rest. */
+  fit(tabEl) {
+    if (!tabEl || !tabEl.hasAttribute("data-fit")) return;
+    const on = (this.device === "desktop" || this.device === "wide") && window.innerHeight >= 760 && !tabEl.hidden;
+    tabEl.classList.toggle("fit", on);
+    if (!on) { tabEl.style.height = ""; return; }
+    const top = tabEl.getBoundingClientRect().top + window.scrollY;
+    const h = Math.max(480, Math.floor(window.innerHeight - top - 12));
+    if (tabEl.style.height !== h + "px") {
+      tabEl.style.height = h + "px";
+      window.dispatchEvent(new Event("monolith-layout"));
+    }
+  }
+  fitAll() { document.querySelectorAll(".tab[data-fit]").forEach((t) => this.fit(t)); }
 
   // ---------------------------------------------------------------- Laden/Speichern
   async load(username) {
@@ -93,6 +116,14 @@ class LayoutManager {
       try { data = JSON.parse(localStorage.getItem("monolith.layout." + this.userKey) || "null"); } catch (e) { data = null; }
     }
     this.data = data && data.v === 2 && data.tabs ? data : { v: 2, tabs: {} };   // alte Anordnung (v1) verwerfen
+    // Übersicht passt jetzt auf eine Bildschirmhöhe: einmalig die neue Standardaufteilung
+    // für Desktop/Breitbild nehmen (die alte war für eine lange, scrollende Seite gedacht)
+    if (!this.data.overviewFit) {
+      const ov = this.data.tabs.overview;
+      if (ov) { delete ov.desktop; delete ov.wide; }
+      this.data.overviewFit = 1;
+      if (data) this.save();
+    }
     this.applyAll();
   }
 
@@ -173,12 +204,19 @@ class LayoutManager {
     const cols = l.cols.map((c) => c.filter(visible)).filter((c, i, all) => c.length || all.every((x) => !x.length));
     const n = Math.max(1, cols.length);
     const sig = JSON.stringify(cols);
+    this.fit(tabEl);
     if (tabEl._layoutSig === sig) return;
     tabEl._layoutSig = sig;
     // Mittlere Spalten etwas breiter (Kamera, Bewegung), äußere schmaler – wie bei Mainsail
     tabEl.style.gridTemplateColumns = n >= 3
       ? Array.from({ length: n }, (_, i) => (i === 0 || i === n - 1 ? "minmax(0, 1fr)" : "minmax(0, 1.35fr)")).join(" ")
       : `repeat(${n}, minmax(0, 1fr))`;
+    if (tabEl.hasAttribute("data-columns")) {
+      this.placeColumns(tabEl, cols, byId);
+      this.fit(tabEl);
+      window.dispatchEvent(new Event("monolith-layout"));
+      return;
+    }
     const rows = Math.max(1, ...cols.map((c) => c.length));
     cols.forEach((c, ci) => c.forEach((id, ri) => {
       const w = byId[id];
@@ -192,6 +230,31 @@ class LayoutManager {
     const now = this.widgetsOf(tabEl).map((w) => w.dataset.widget);
     if (order.join() !== now.join()) order.forEach((id) => tabEl.appendChild(byId[id]));
     window.dispatchEvent(new Event("monolith-layout"));
+  }
+
+  /** Echte Spalten (div.lay-col): jede Spalte ist unabhängig hoch – nötig, damit die
+   *  Übersicht auf eine Bildschirmhöhe passt. Verschiebt nur, was sich geändert hat. */
+  placeColumns(tabEl, cols, byId) {
+    const colEls = [...tabEl.querySelectorAll(":scope > .lay-col")];
+    while (colEls.length < cols.length) {
+      const d = document.createElement("div");
+      d.className = "lay-col";
+      tabEl.appendChild(d);
+      colEls.push(d);
+    }
+    while (colEls.length > cols.length) {
+      const d = colEls.pop();
+      [...d.children].forEach((w) => tabEl.appendChild(w));
+      d.remove();
+    }
+    const placed = new Set(cols.flat());
+    // Nicht sichtbare Kacheln aus den Spalten nehmen (bleiben versteckt im Reiter)
+    Object.entries(byId).forEach(([id, w]) => { if (!placed.has(id) && w.parentElement !== tabEl) tabEl.appendChild(w); });
+    cols.forEach((c, ci) => c.forEach((id, ri) => {
+      const w = byId[id];
+      w.style.gridColumn = ""; w.style.gridRow = "";
+      if (colEls[ci].children[ri] !== w) colEls[ci].insertBefore(w, colEls[ci].children[ri] || null);
+    }));
   }
 
   // ---------------------------------------------------------------- Dialog „Oberfläche anpassen“
@@ -280,7 +343,7 @@ class LayoutManager {
 
   /** Widgets, die die Rolle gar nicht sehen darf, nicht im Dialog zeigen */
   allowed(id) {
-    const w = this.tabEl.querySelector(`:scope > [data-widget="${id}"]`);
+    const w = this.widgetsOf(this.tabEl).find((x) => x.dataset.widget === id);
     return !w || !w.dataset.need || App.can(w.dataset.need);
   }
 
