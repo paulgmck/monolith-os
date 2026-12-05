@@ -84,8 +84,10 @@
     <aside id="sidenav" class="sidenav" hidden aria-label="Unterseiten"></aside>
     <div id="klippy-banner" class="banner" role="alert" hidden>
       <b>Klipper meldet ein Problem:</b>
+      <p id="klippy-accel" hidden>Der Beschleunigungssensor ist nicht erreichbar – vermutlich abgesteckt. Steck ihn wieder an und starte die Firmware neu, oder melde ihn ab: Dann startet Klipper ohne ihn.</p>
       <pre id="klippy-msg"></pre>
-      <div class="row tight"><button class="btn btn-small" id="klippy-restart">Firmware neu starten</button>
+      <div class="row tight"><button class="btn btn-small btn-primary" id="klippy-accel-off" hidden>Sensor abmelden</button>
+        <button class="btn btn-small" id="klippy-restart">Firmware neu starten</button>
         <button class="btn btn-small btn-warn" data-restore-good hidden>Letzte funktionierende Version wiederherstellen</button></div>
     </div>
     <!-- ============================================================ Übersicht -->

@@ -177,6 +177,9 @@ function bindUi() {
 
   $("#wizard-open").onclick = () => wizard.open();
   $("#klippy-restart").onclick = () => run(() => App.api.call("printer.firmware_restart"));
+  $("#klippy-accel-off").onclick = () => calib.setup.setActive(false)
+    .then(() => { App.toast("Sensor abgemeldet – Klipper startet neu"); $("#klippy-accel-off").hidden = true; })
+    .catch((e) => App.toast(e.message, true));
   $$("[data-restore-good], #cfg-restore-good").forEach((b) => (b.onclick = () => admin.restoreLastGood()));
 }
 

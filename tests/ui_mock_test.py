@@ -215,7 +215,7 @@ def make_handler(role="admin", setup_done=True, login_required=False, sent=None)
                 return reply(msg, error=(401, "Unauthorized"))
             table = {
                 "server.info": {"klippy_state": "ready"},
-                "printer.info": {"state": "ready", "software_version": "v0.14.0-7-ge6c3e65fd-dirty"},
+                "printer.info": {"state": "ready", "software_version": "v0.14.0-7-ge6c3e65fd-dirty", "state_message": shared.get("klippy_msg", "")},
                 "printer.objects.list": {"objects": ["mcu", "mcu rpi", "toolhead", "extruder"]},
                 "machine.peripherals.serial": {"serial_devices": [
                     {"device_type": "usb", "device_path": "/dev/ttyUSB0", "path_by_id": "/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0"},
@@ -910,6 +910,17 @@ def main():
         page.click("#shaper-activate")
         page.wait_for_function("calib.setup.meta.active === true")
         assert "variable_active: True" in UPLOADS[-1] and "[mcu accel]" in UPLOADS[-1]
+        # dasselbe im roten Klipper-Hinweis oben
+        h.shared["klippy_msg"] = "mcu 'accel': Unable to connect\nOnce the underlying issue is corrected ..."
+        page.evaluate("showKlippyProblem('error')")
+        page.wait_for_selector("#klippy-accel-off:not([hidden])")
+        assert page.is_visible("#klippy-accel")
+        page.click("#klippy-accel-off")
+        page.wait_for_function("calib.setup.meta.active === false")
+        h.shared["klippy_msg"] = ""
+        page.evaluate("document.querySelector('#klippy-banner').hidden = true")
+        page.click("#shaper-activate")
+        page.wait_for_function("calib.setup.meta.active === true")
         # Einbaulage prüfen: Sensor gedreht -> Hinweis
         h.shared["axes_bad"] = True
         page.click("#shaper-check")

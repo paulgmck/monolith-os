@@ -198,6 +198,12 @@ async function showKlippyProblem(state) {
   banner.hidden = !msg;
   if (msg && admin && App.can("admin")) admin.loadBackups();
   $("#klippy-msg").textContent = msg;
+  // Abgesteckter USB-Sensor: Klipper wartet auf ihn – direkt abmelden anbieten
+  const accel = /mcu '(accel(?:_kopf|_bett)?)'/.test(msg) && App.can("admin") && window.calib && calib.setup;
+  if (accel && !calib.setup.loaded) await calib.setup.load().catch(() => {});
+  const show = !!(accel && calib.setup.meta && calib.setup.meta.active);
+  $("#klippy-accel").hidden = !show;
+  $("#klippy-accel-off").hidden = !show;
   if (msg && msg !== App._lastKlippyMsg) { log("Klipper: " + msg, "err"); App._lastKlippyMsg = msg; }
 }
 
