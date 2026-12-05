@@ -1,7 +1,7 @@
 // Service Worker: hält nur die App-Oberfläche offline vor.
 // Live-Daten (WebSocket, /server, /printer) gehen immer direkt an den Drucker.
-const CACHE = "monolith-app-v25";
-const SHELL = ["./", "index.html", "style.css", "chart.js", "pa_pattern.js", "shaper_setup.js", "calib.js", "meshmap.js", "meshplan.js", "first_layer.js", "printctl.js", "firmware.js", "topmenus.js", "admin.js", "layout.js", "queue.js", "layerview.js", "maintenance.js", "stats.js", "gcode_worker.js", "wizard.js", "app.js", "manifest.webmanifest", "icons/icon.svg"];
+const CACHE = "monolith-app-v26";
+const SHELL = ["./", "index.html", "style.css", "chart.js", "pa_pattern.js", "shaper_setup.js", "calib.js", "meshmap.js", "meshplan.js", "first_layer.js", "printctl.js", "firmware.js", "topmenus.js", "admin.js", "layout.js", "queue.js", "layerview.js", "maintenance.js", "stats.js", "gcode_worker.js", "wizard.js", "core.js", "connection.js", "overview.js", "files.js", "history.js", "spools.js", "cameras.js", "settings.js", "nav.js", "app.js", "manifest.webmanifest", "icons/icon.svg"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)));
