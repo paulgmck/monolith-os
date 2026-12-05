@@ -286,9 +286,13 @@ def make_handler(role="admin", setup_done=True, login_required=False, sent=None)
                     "klipper": {"name": "klipper", "version": "v0.13.0-412", "remote_version": "v0.13.0-431", "is_valid": True,
                                 "is_dirty": False, "commits_behind_count": 19, "warnings": []},
                     "moonraker": {"name": "moonraker", "version": "v0.11.0-4", "remote_version": "v0.11.0-4", "is_valid": True,
-                                  "is_dirty": False, "commits_behind_count": 0, "warnings": []},
+                                  "is_dirty": False, "commits_behind_count": 0, "warnings": [], "rollback_version": "v0.11.0-1"},
+                    "monolith-os": {"name": "monolith-os", "version": "v0.8.0-12", "remote_version": "v0.8.0-12", "is_valid": True,
+                                    "is_dirty": True, "commits_behind_count": 0, "warnings": []},
                     "crowsnest": {"name": "crowsnest", "version": "v5.0.1", "remote_version": "v5.0.1", "is_valid": True,
                                   "is_dirty": False, "commits_behind_count": 0, "warnings": []}}})
+            if m in ("machine.update.rollback", "machine.update.recover"):
+                return reply(msg, "ok")
             if m == "machine.update.upgrade":
                 for line in ("Updating Repo...", "Restarting service klipper", "Update Finished"):
                     ws.send(json.dumps({"jsonrpc": "2.0", "method": "notify_update_response", "params": [
@@ -974,6 +978,13 @@ def main():
         page.click("#updates li:has-text('Klipper') button")
         page.wait_for_function("document.querySelector('#upd-log').textContent.includes('Update Finished')")
         assert any(m["method"] == "machine.update.upgrade" and m["params"] == {"name": "klipper"} for m in sent)
+        # Moonraker: vorige Version; monolithOS lokal verändert: reparieren
+        page.click("#updates li:has-text('Moonraker') >> text=Vorige Version")
+        page.wait_for_function("document.querySelector('#upd-log').textContent.includes('Fertig')")
+        assert any(m["method"] == "machine.update.rollback" and m["params"] == {"name": "moonraker"} for m in sent)
+        page.click("#updates li:has-text('Lokal verändert') >> text=Reparieren")
+        page.wait_for_timeout(300)
+        assert any(m["method"] == "machine.update.recover" and m["params"] == {"name": "monolith-os"} for m in sent)
         page.screenshot(path=os.path.join(OUT, "13_updates_sicherungen.png"), full_page=True)
         # Firmware bauen: Vorschlag passt zum Board (STM32F103 über serielle Leitung = Creality)
         page.click("#sidenav [data-sub=firmware]")

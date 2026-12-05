@@ -462,6 +462,22 @@ class AdminTools {
         b.onclick = () => this.upgrade(name);
         li.appendChild(b);
       }
+      // Lokal verändert / kaputt: Moonraker aktualisiert dann nicht mehr -> reparieren anbieten
+      if ((state === "warn" || state === "err") && name !== "system") {
+        const b = document.createElement("button");
+        b.className = "btn btn-small"; b.textContent = "Reparieren";
+        b.title = "Setzt den Programmstand auf die offizielle Version zurück";
+        b.onclick = () => this.repoAction(name, "recover");
+        li.appendChild(b);
+      }
+      // Nach einem Update: zurück zur vorigen Version, falls die neue Probleme macht
+      if (state !== "upd" && v.rollback_version && v.version && v.rollback_version !== v.version && name !== "system") {
+        const b = document.createElement("button");
+        b.className = "btn btn-small btn-ghost"; b.textContent = "Vorige Version";
+        b.title = `Zurück zu ${v.rollback_version}`;
+        b.onclick = () => this.repoAction(name, "rollback", v.rollback_version);
+        li.appendChild(b);
+      }
       ul.appendChild(li);
     }
     if (!names.length) ul.innerHTML = '<li class="muted">Keine Einträge im Update-Manager.</li>';
@@ -479,6 +495,29 @@ class AdminTools {
     this.updating = true;
     try {
       await App.api.call("machine.update.upgrade", name ? { name } : {});
+      log.textContent += "Fertig.\n";
+    } catch (e) {
+      if (!/getrennt|disconnect/i.test(e.message)) log.textContent += "Fehler: " + e.message + "\n";
+      else log.textContent += "Verbindung kurz unterbrochen (Dienst startet neu) …\n";
+    } finally {
+      this.updating = false;
+      setTimeout(() => this.refreshUpdates(false), 2000);
+    }
+  }
+
+  /** recover: lokale Änderungen verwerfen; rollback: vorige Version */
+  async repoAction(name, action, version) {
+    if (this.printing()) { App.toast("Während eines Drucks gesperrt.", true); return; }
+    const label = UPDATE_LABEL[name] || name;
+    const text = action === "rollback"
+      ? `${label} auf die vorige Version ${version} zurücksetzen?\nDienste starten dabei neu.`
+      : `${label} reparieren?\nLokale Änderungen an den Programmdateien gehen dabei verloren (deine Konfiguration und Drucke nicht). Dienste starten neu.`;
+    if (!confirm(text)) return;
+    const log = this.q("#upd-log");
+    log.hidden = false; log.textContent = "";
+    this.updating = true;
+    try {
+      await App.api.call(`machine.update.${action}`, { name });
       log.textContent += "Fertig.\n";
     } catch (e) {
       if (!/getrennt|disconnect/i.test(e.message)) log.textContent += "Fehler: " + e.message + "\n";
