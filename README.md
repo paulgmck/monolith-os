@@ -154,7 +154,8 @@ Kalibrierung in dieser Reihenfolge:
 | Funktion | Technik |
 |---|---|
 | Temperaturverlauf | `server.temperature_store` (20 min) + Live-Werte, eigenes SVG-Diagramm |
-| Verlauf & Statistik | `server.history.list` / `server.history.totals`, „Erneut drucken“ |
+| Verlauf | `server.history.list`, „Erneut drucken“ |
+| Statistik | `server.history.totals` / `server.history.list`, Druckstunden, Material, Kosten |
 | Kamera | crowsnest/ustreamer auf dem Pi, nginx `/webcam/`, Kameras in Moonrakers Datenbank (`server.webcams.*`) |
 | Einrichtungsassistent | Startet beim ersten Öffnen für Admins: Name, Admin-Konto, Selbsttest, PID, Düsenabstand, Bett, Kamera. Status in Moonraker-DB `monolith/settings` |
 | Spulenverwaltung | Spoolman (Port 7912) über Moonrakers `[spoolman]`, aktive Spule wählen |

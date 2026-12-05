@@ -1,4 +1,4 @@
-/* Statistik im Verlauf: Druckstunden je Monat, Filament je Material,
+/* Statistik-Seite: Druckstunden je Monat, Filament je Material,
  * Ergebnis der Drucke und Kosten (Filament + Strom).
  * aggregateJobs() ist rein und unter Node testbar (tests/test_stats.js). */
 "use strict";
@@ -78,15 +78,18 @@ class Stats {
 
   q(sel) { return document.querySelector(sel); }
 
+  async loadCosts() {
+    if (this.loadedCosts || !App.api) return;
+    try {
+      const r = await App.api.call("server.database.get_item", { namespace: "monolith_user", key: COST_KEY });
+      this.costs = Object.assign({}, COST_DEFAULTS, r.value || {});
+    } catch (e) { /* Standardpreise */ }
+    this.loadedCosts = true;
+  }
+
   async load() {
     if (!App.api) return;
-    if (!this.loadedCosts) {
-      try {
-        const r = await App.api.call("server.database.get_item", { namespace: "monolith_user", key: COST_KEY });
-        this.costs = Object.assign({}, COST_DEFAULTS, r.value || {});
-      } catch (e) { /* Standardpreise */ }
-      this.loadedCosts = true;
-    }
+    await this.loadCosts();
     try {
       const since = Date.now() / 1000 - 370 * 86400;
       const r = await App.api.call("server.history.list", { limit: 5000, since, order: "desc" });

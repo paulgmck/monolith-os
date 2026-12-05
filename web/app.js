@@ -214,7 +214,7 @@ applyTheme(storageGet("monolith.theme") || "auto");
 bindUi();
 applyRole();
 const initialTab = (location.hash || "").slice(1);
-if (/^(files|history|spools|calib|settings)(-|$)/.test(initialTab)) showTab(initialTab);
+if (/^(files|history|stats|spools|calib|settings)(-|$)/.test(initialTab)) showTab(initialTab);
 
 const host = resolveHost();
 if (host) start(host);

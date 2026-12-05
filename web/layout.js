@@ -28,8 +28,9 @@ const PAGE_DEFAULTS = {
     },
   },
   files: { cols: { mobile: 1, tablet: 1, desktop: 1, wide: 1 } },
-  history: { cols: { mobile: 1, tablet: 1, desktop: 2, wide: 2 },
-    preset: { 2: [["stats", "stats-months", "stats-costs"], ["stats-material", "jobs"]] } },
+  history: { cols: { mobile: 1, tablet: 1, desktop: 1, wide: 1 } },
+  stats: { cols: { mobile: 1, tablet: 1, desktop: 2, wide: 2 },
+    preset: { 2: [["stats", "stats-material"], ["stats-months", "stats-costs"]] } },
   spools: { cols: { mobile: 1, tablet: 2, desktop: 2, wide: 2 },
     preset: { 2: [["spool-active", "materials"], ["spool-list"]] } },
   calib: { cols: { mobile: 1, tablet: 1, desktop: 2, wide: 2 },
@@ -51,7 +52,7 @@ const LICON = {
   close: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>',
 };
 
-const PAGE_NAMES = { overview: "Übersicht", files: "Dateien", history: "Verlauf", spools: "Spulen", calib: "Kalibrierung",
+const PAGE_NAMES = { overview: "Übersicht", files: "Dateien", history: "Verlauf", stats: "Statistik", spools: "Spulen", calib: "Kalibrierung",
   "settings-printer": "Einstellungen · Drucker", "settings-access": "Einstellungen · Benutzer & Zugang",
   "settings-updates": "Einstellungen · Updates & Sicherungen", "settings-system": "Einstellungen · System" };
 

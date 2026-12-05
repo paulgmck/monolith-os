@@ -27,6 +27,7 @@
         <button role="tab" data-tab="overview" class="active"><span>Übersicht</span></button>
         <button role="tab" data-tab="files"><span>Dateien</span></button>
         <button role="tab" data-tab="history"><span>Verlauf</span></button>
+        <button role="tab" data-tab="stats"><span>Statistik</span></button>
         <button role="tab" data-tab="spools"><span>Spulen</span></button>
         <button role="tab" data-tab="calib" data-need="bediener"><span>Kalibrierung</span></button>
         <button role="tab" data-tab="settings" data-need="admin"><span>Einstellungen</span></button>
@@ -352,8 +353,18 @@
 
     <!-- ============================================================ Verlauf -->
     <section id="tab-history" class="tab grid" hidden>
-      <section data-widget="stats" data-title="Statistik" class="card widget">
-        <div class="card-head"><h2>Statistik</h2></div>
+      <section data-widget="jobs" data-title="Letzte Drucke" class="card widget">
+        <div class="card-head"><h2>Letzte Drucke</h2>
+          <button class="btn btn-small" id="history-reload">Aktualisieren</button>
+        </div>
+        <ul id="jobs" class="jobs"><li class="muted">Lade …</li></ul>
+      </section>
+    </section>
+
+    <!-- ============================================================ Statistik -->
+    <section id="tab-stats" class="tab grid" hidden>
+      <section data-widget="stats" data-title="Gesamt" class="card widget">
+        <div class="card-head"><h2>Gesamt</h2></div>
         <div class="tiles" id="totals">
           <div class="tile"><span class="label">Drucke gesamt</span><span class="tile-value" id="tot-jobs">–</span></div>
           <div class="tile"><span class="label">Reine Druckzeit</span><span class="tile-value" id="tot-time">–</span></div>
@@ -375,12 +386,6 @@
       <section data-widget="stats-costs" data-title="Kosten" class="card widget">
         <div class="card-head"><h2>Kosten <span class="muted small">– geschätzt</span></h2></div>
         <div id="st-costs"></div>
-      </section>
-      <section data-widget="jobs" data-title="Letzte Drucke" class="card widget">
-        <div class="card-head"><h2>Letzte Drucke</h2>
-          <button class="btn btn-small" id="history-reload">Aktualisieren</button>
-        </div>
-        <ul id="jobs" class="jobs"><li class="muted">Lade …</li></ul>
       </section>
     </section>
 

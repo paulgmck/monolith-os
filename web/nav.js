@@ -1,7 +1,7 @@
 /* monolithOS – Navigation: Reiter, Seitenmenü und dessen Statuszeilen */
 "use strict";
 // =================================================================== Bedienelemente
-const TAB_TITLE = { overview: "Übersicht", files: "Dateien", history: "Verlauf", spools: "Spulen",
+const TAB_TITLE = { overview: "Übersicht", files: "Dateien", history: "Verlauf", stats: "Statistik", spools: "Spulen",
                     calib: "Kalibrierung", settings: "Einstellungen" };
 /* Seiten mit Menü links: je Punkt genau ein Widget */
 const SIDENAV = {
@@ -56,6 +56,7 @@ function showTab(name) {
   $("#layout-edit").hidden = !!SIDENAV[main];
   renderSidenav(main, sub);
   if (main === "history") loadHistory();
+  if (main === "stats") loadStats();
   if (main === "overview") { printQueue.load(); maintenance.load(); }
   if (main === "spools") loadSpools();
   if (main === "calib") {

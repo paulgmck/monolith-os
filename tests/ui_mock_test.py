@@ -576,9 +576,12 @@ def main():
         page.click("#user-chip")
         page.click("[data-tab=history]")
         page.wait_for_selector("text=deckel_gross.gcode")
-        assert page.text_content("#tot-jobs") == "128"
-        assert page.text_content("#tot-rate") == "50 %"
         page.wait_for_selector("#jobs li:nth-child(2) .job-thumb img[src^='blob:']")
+        assert not page.is_visible("#st-months")
+        page.screenshot(path=os.path.join(OUT, "2_verlauf.png"), full_page=True)
+        page.click("[data-tab=stats]")
+        page.wait_for_function("document.querySelector('#tot-jobs').textContent === '128'")
+        page.wait_for_function("document.querySelector('#tot-rate').textContent === '50 %'")
         # Statistik: Monate, Material, Ergebnis, Kosten
         page.wait_for_selector("#st-months svg .st-bar")
         page.hover("#st-months .st-col >> nth=11")
@@ -589,9 +592,9 @@ def main():
         page.click("#st-prices button[type=submit]")
         page.wait_for_function("window.stats.costs.kg === 25")
         assert h.shared["db"]["costs"]["kg"] == 25
-        page.wait_for_selector("#jobs >> text=≈")
         page.screenshot(path=os.path.join(OUT, "34_statistik.png"), full_page=True)
-        page.screenshot(path=os.path.join(OUT, "2_verlauf.png"), full_page=True)
+        page.click("[data-tab=history]")
+        page.wait_for_selector("#jobs >> text=≈")
 
         page.click("[data-tab=spools]")
         page.wait_for_selector("#active-spool b")
@@ -770,7 +773,7 @@ def main():
         page.goto(url)
         page.wait_for_function("document.querySelector('#print-file').textContent.includes('halterung')", timeout=15000)
         wide = []
-        subs = ["overview", "files", "history", "spools"] + ["calib-" + x for x in ("zoffset", "first-layer", "mesh", "mesh-plan", "pa", "shaper")] \
+        subs = ["overview", "files", "history", "stats", "spools"] + ["calib-" + x for x in ("zoffset", "first-layer", "mesh", "mesh-plan", "pa", "shaper")] \
             + ["settings-" + x for x in ("startseq", "maint", "config", "device", "cams", "setup", "users", "slicer", "notify", "updates", "backups", "services", "firmware", "diag")]
         for sub in subs:
             page.evaluate(f"showTab({json.dumps(sub)})")
@@ -802,7 +805,7 @@ def main():
         page.wait_for_timeout(400)
         w = page.evaluate("document.querySelector('.main-col').getBoundingClientRect().width")
         assert w <= 1480, w                             # andere Seiten: begrenzt
-        for tab in ("files", "history", "spools", "calib", "settings"):
+        for tab in ("files", "history", "stats", "spools", "calib", "settings"):
             page.click(f"[data-tab={tab}]")
             page.wait_for_timeout(300)
             w = page.evaluate("[document.querySelector('.main-col').getBoundingClientRect().width, document.querySelector('.tab:not([hidden])').id]")
