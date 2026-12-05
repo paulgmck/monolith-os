@@ -293,7 +293,7 @@ def make_handler(role="admin", setup_done=True, login_required=False, sent=None)
                 for line in ("Updating Repo...", "Restarting service klipper", "Update Finished"):
                     ws.send(json.dumps({"jsonrpc": "2.0", "method": "notify_update_response", "params": [
                         {"message": line, "application": p.get("name", "full"), "proc_id": 1, "complete": line == "Update Finished"}]}))
-            DBKEYS = ("queue", "maintenance", "costs")
+            DBKEYS = ("queue", "maintenance", "costs", "bell")
             if m == "server.database.post_item" and p.get("key") in DBKEYS:
                 shared.setdefault("db", {})[p["key"]] = p["value"]
                 return reply(msg, {"namespace": p["namespace"], "key": p["key"], "value": p["value"]})
@@ -601,6 +601,9 @@ def main():
         page.wait_for_timeout(200)
         assert any(m["method"] == "server.monolith.post_roles" and m["params"] == {"username": "ben", "role": "zuschauer"} for m in sent)
         page.click("#sidenav [data-sub=notify]")
+        page.wait_for_selector("#bell-rules .bell-rules li >> nth=7")
+        assert page.is_visible("[data-widget=notify]") and page.is_visible("[data-widget=bell-rules]")
+        assert "immer" in page.text_content("#bell-rules li >> nth=0")
         page.wait_for_function("document.querySelector('#notify-topic').value === 'monolith-werkstatt-7f3k'")
         page.click("#notify-form button[type=submit]")
         page.wait_for_timeout(200)
@@ -706,6 +709,16 @@ def main():
         page.click("#bell-pop [data-go=settings-services]")
         page.wait_for_selector("#sidenav [data-sub=services].active")
         page.screenshot(path=os.path.join(OUT, "4_einstellungen.png"), full_page=True)
+        # Benachrichtigungen: Glocke-Übersicht zeigt aktive Hinweise, Strom-Hinweise lassen sich ausblenden
+        page.click("#sidenav [data-sub=notify]")
+        page.wait_for_selector("#bell-rules li:has(input[data-cat=power]) .pill")
+        n_before = int(page.text_content("#bell-count"))
+        page.uncheck("#bell-rules input[data-cat=power]")
+        page.wait_for_function(f"+document.querySelector('#bell-count').textContent === {n_before - 2}")
+        assert h.shared["db"]["bell"] == {"muted": ["power"]}
+        page.locator("[data-widget=bell-rules]").screenshot(path=os.path.join(OUT, "37_glocke_einstellungen.png"))
+        page.check("#bell-rules input[data-cat=power]")
+        page.wait_for_function(f"+document.querySelector('#bell-count').textContent === {n_before}")
         assert not errors, errors
 
         # 2) Zuschauer: keine Bedienelemente

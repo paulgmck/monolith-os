@@ -860,3 +860,13 @@ main.has-sidenav { display: grid; grid-template-columns: 250px minmax(0, 1fr); g
 .fw-mcus li .mono { grid-column: 1; grid-row: 2; overflow-wrap: anywhere; color: var(--muted); }
 .fw-mcus li .pill { grid-column: 2; grid-row: 1 / span 2; }
 #fw-body p .mono { overflow-wrap: anywhere; }
+
+/* ---------------------------------------------------------------- Glocke: Übersicht in den Einstellungen */
+.bell-rules { list-style: none; margin: 0 0 8px; padding: 0; }
+.bell-rules li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 12px; align-items: start; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.bell-rules li:last-child { border-bottom: 0; }
+.bell-rules .tp-dot { margin-top: 7px; }
+.bell-rules p { margin: 0; }
+.br-title { font-weight: 600; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.bell-rules li.off .br-main { opacity: .55; }
+.br-toggle, .br-always { white-space: nowrap; padding-top: 2px; }

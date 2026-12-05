@@ -1084,7 +1084,7 @@ function showTab(name) {
     if (sub === "config") admin.loadFiles();
     if (sub === "startseq") printCtl.loadStart();
     if (sub === "users") loadUsers();
-    if (sub === "notify") loadNotifications();
+    if (sub === "notify") { loadNotifications(); topMenus.refresh(); topMenus.rulesKey = ""; topMenus.renderRules(); }
     if (sub === "slicer") admin.loadSlicer();
     if (sub === "updates") admin.refreshUpdates(false);
     if (sub === "backups") admin.loadBackups();
@@ -1106,7 +1106,7 @@ function renderSidenav(main, sub) {
   nav.hidden = !cfg;
   if (!cfg) return;
   const tab = $("#tab-" + main);
-  tab.querySelectorAll(":scope > .widget").forEach((w) => w.classList.toggle("sub-hidden", w.dataset.widget !== sub));
+  tab.querySelectorAll(":scope > .widget").forEach((w) => w.classList.toggle("sub-hidden", (w.dataset.sub || w.dataset.widget) !== sub));
   const st = sidenavStatus(main);
   let n = 0;
   nav.innerHTML = cfg.groups.map((g) => `

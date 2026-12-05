@@ -20,6 +20,27 @@ const THROTTLE_TEXT = {
   "Previously Reached Temperature Limit": ["warn", "Der Pi war seit dem Start zeitweise zu heiß."],
 };
 
+/** Was die Glocke meldet – auch für die Übersicht unter Einstellungen → Benachrichtigungen */
+const BELL_CATS = [
+  { id: "klipper", lvl: "err", always: true, title: "Klipper hat ein Problem",
+    text: "Klipper ist nicht bereit, z. B. Board nicht erreichbar, Fehler in printer.cfg oder Not-Aus. Mit Knopf „Firmware neu starten“." },
+  { id: "power", lvl: "err", title: "Strom und Temperatur des Pi",
+    text: "Unterspannung (Netzteil zu schwach), Überhitzung oder gedrosselter Takt – jetzt oder seit dem letzten Start." },
+  { id: "saveconfig", lvl: "warn", title: "Kalibrierung nicht gespeichert",
+    text: "Ein Messwert (z. B. Z-Offset, Bettnetz, Input Shaper) wartet noch auf SAVE_CONFIG. Mit Knopf „Jetzt speichern“." },
+  { id: "maint", lvl: "warn", title: "Wartung fällig",
+    text: "Ein Punkt der Wartungsliste hat sein Intervall erreicht (Druckstunden oder Tage).", link: ["Wartungsliste", "settings-maint"] },
+  { id: "services", lvl: "warn", admin: true, title: "Dienst läuft nicht",
+    text: "Kamera, Spoolman, Klipper-Dienste usw. sind gestoppt oder abgestürzt.", link: ["Dienste", "settings-services"] },
+  { id: "updates", lvl: "warn", admin: true, title: "Updates verfügbar",
+    text: "Neue Versionen von monolithOS, Klipper, Moonraker oder dem System.", link: ["Updates", "settings-updates"] },
+  { id: "firmware", lvl: "warn", admin: true, title: "Firmware älter als Klipper",
+    text: "Die Firmware auf dem Drucker-Board stammt von einer älteren Klipper-Version.", link: ["Firmware", "settings-firmware"] },
+  { id: "moonraker", lvl: "warn", title: "Meldungen von Moonraker",
+    text: "Warnungen aus der Konfiguration (moonraker.conf) und Komponenten, die nicht geladen werden konnten." },
+];
+const BELL_KEY = "bell";
+
 class TopMenus {
   constructor() {
     this.bellBtn = document.querySelector("#bell-btn");
@@ -28,6 +49,8 @@ class TopMenus {
     this.powerPop = document.querySelector("#power-pop");
     this.throttle = [];
     this.serverWarnings = [];
+    this.muted = [];
+    this.mutedLoaded = false;
     this.key = "";
     this.bellBtn.onclick = (e) => { e.stopPropagation(); this.toggle("bell"); };
     this.powerBtn.onclick = (e) => { e.stopPropagation(); this.toggle("power"); };
@@ -59,6 +82,13 @@ class TopMenus {
   /** Beim Verbinden und beim Öffnen der Glocke: Warnungen von Moonraker und vom Pi holen */
   async refresh() {
     if (!App.api) return;
+    if (!this.mutedLoaded) {
+      try {
+        const r = await App.api.call("server.database.get_item", { namespace: "monolith_user", key: BELL_KEY });
+        this.muted = Array.isArray(r.value && r.value.muted) ? r.value.muted : [];
+      } catch (e) { this.muted = []; }
+      this.mutedLoaded = true;
+    }
     try {
       const info = await App.api.call("server.info");
       this.serverWarnings = (info.warnings || []).slice(0, 5);
@@ -78,41 +108,83 @@ class TopMenus {
 
   onThrottle(state) { this.throttle = (state && state.flags) || []; this.key = ""; this.render(); }
 
-  notes() {
+  /** alle Hinweise, auch stummgeschaltete (mit cat) */
+  allNotes() {
     const out = [];
+    const push = (cat, n) => out.push(Object.assign({ cat }, n));
     const wh = App.state.webhooks || {};
     if (wh.state && wh.state !== "ready") {
       const proto = /protocol|version|mcu.*(mismatch|veraltet)/i.test(wh.state_message || "");
-      out.push({ lvl: "err", text: `Klipper: ${wh.state_message || wh.state}`, action: ["Firmware neu starten", () => this.klipper("firmware")],
+      push("klipper", { lvl: "err", text: `Klipper: ${wh.state_message || wh.state}`, action: ["Firmware neu starten", () => this.klipper("firmware")],
         link: proto && App.can("admin") ? ["Firmware passt nicht? Neu bauen", "settings-firmware"] : null });
     }
     const due = window.maintenance && maintenance.loaded ? maintenance.due() : [];
     for (const { it } of due) {
-      out.push({ lvl: "warn", text: `Wartung fällig: ${it.label}`, link: App.can("admin") ? ["Zur Wartung", "settings-maint"] : ["Zur Übersicht", "overview"] });
+      push("maint", { lvl: "warn", text: `Wartung fällig: ${it.label}`, link: App.can("admin") ? ["Zur Wartung", "settings-maint"] : ["Zur Übersicht", "overview"] });
     }
     const fwOld = window.firmware ? firmware.outdated() : [];
     if (fwOld.length && App.can("admin")) {
-      out.push({ lvl: "warn", text: `Die Firmware auf ${fwOld.map((m) => m.name === "mcu" ? "dem Drucker-Board" : m.name).join(", ")} ist älter als Klipper (${versionTag(firmware.hostVersion)}).`,
+      push("firmware", { lvl: "warn", text: `Die Firmware auf ${fwOld.map((m) => m.name === "mcu" ? "dem Drucker-Board" : m.name).join(", ")} ist älter als Klipper (${versionTag(firmware.hostVersion)}).`,
         link: ["Firmware bauen", "settings-firmware"] });
     }
     for (const f of this.throttle) {
       const t = THROTTLE_TEXT[f];
-      if (t) out.push({ lvl: t[0], text: t[1] });
+      if (t) push("power", { lvl: t[0], text: t[1] });
     }
     if ((App.state.configfile || {}).save_config_pending) {
-      out.push({ lvl: "warn", text: "Eine Kalibrierung ist noch nicht in printer.cfg gespeichert.", action: ["Jetzt speichern", () => this.saveConfig()] });
+      push("saveconfig", { lvl: "warn", text: "Eine Kalibrierung ist noch nicht in printer.cfg gespeichert.", action: ["Jetzt speichern", () => this.saveConfig()] });
     }
     const upd = (ADM() && ADM().updateCount) || 0;
-    if (upd) out.push({ lvl: "warn", text: `${upd} Update${upd > 1 ? "s" : ""} verfügbar.`, link: ["Zu den Updates", "settings-updates"] });
+    if (upd) push("updates", { lvl: "warn", text: `${upd} Update${upd > 1 ? "s" : ""} verfügbar.`, link: ["Zu den Updates", "settings-updates"] });
     const svc = (ADM() && ADM().svcState) || {};
     for (const [name, st] of Object.entries(svc)) {
       if (st.active_state === "active" || name === "moonraker") continue;
       const label = (SERVICE_INFO[name] || { label: name }).label;
-      out.push({ lvl: st.active_state === "failed" ? "err" : "warn", text: `${label} ${st.active_state === "failed" ? "hat einen Fehler" : "läuft nicht"}.`, link: ["Zu den Diensten", "settings-services"] });
+      push("services", { lvl: st.active_state === "failed" ? "err" : "warn", text: `${label} ${st.active_state === "failed" ? "hat einen Fehler" : "läuft nicht"}.`, link: ["Zu den Diensten", "settings-services"] });
     }
-    for (const w of this.serverWarnings) out.push({ lvl: "warn", text: w });
-    for (const c of this.failed || []) out.push({ lvl: "err", text: `Moonraker-Komponente „${c}“ konnte nicht geladen werden.` });
+    for (const w of this.serverWarnings) push("moonraker", { lvl: "warn", text: w });
+    for (const c of this.failed || []) push("moonraker", { lvl: "err", text: `Moonraker-Komponente „${c}“ konnte nicht geladen werden.` });
     return out;
+  }
+
+  notes() {
+    return this.allNotes().filter((n) => !this.muted.includes(n.cat) || BELL_CATS.find((c) => c.id === n.cat).always);
+  }
+
+  async setMuted(cat, muted) {
+    this.muted = this.muted.filter((c) => c !== cat).concat(muted ? [cat] : []);
+    this.key = "";
+    this.render();
+    this.renderRules();
+    try {
+      await App.api.call("server.database.post_item", { namespace: "monolith_user", key: BELL_KEY, value: { muted: this.muted } });
+    } catch (e) { App.toast("Nicht gespeichert: " + e.message, true); }
+  }
+
+  /** Einstellungen → Benachrichtigungen: was die Glocke meldet */
+  renderRules() {
+    const box = document.querySelector("#bell-rules");
+    if (!box || box.closest(".sub-hidden")) return;
+    const all = this.allNotes();
+    const admin = App.can("admin");
+    const key = JSON.stringify([all.map((n) => n.cat + n.text), this.muted, admin]);
+    if (key === this.rulesKey) return;
+    this.rulesKey = key;
+    box.innerHTML = `<ul class="bell-rules">${BELL_CATS.filter((c) => admin || !c.admin).map((c) => {
+      const now = all.filter((n) => n.cat === c.id);
+      const off = this.muted.includes(c.id) && !c.always;
+      return `<li class="${off ? "off" : ""}">
+        <span class="tp-dot ${c.lvl}" aria-hidden="true"></span>
+        <div class="br-main">
+          <p class="br-title">${escapeHtml(c.title)}${now.length ? ` <span class="pill ${now.some((n) => n.lvl === "err") ? "pill-off" : "pill-warn"}">gerade ${now.length}×</span>` : ""}</p>
+          <p class="muted small">${escapeHtml(c.text)}${c.link ? ` <a href="#${c.link[1]}" data-go="${c.link[1]}">${escapeHtml(c.link[0])}</a>` : ""}</p>
+        </div>
+        ${c.always ? '<span class="muted small br-always">immer</span>'
+          : `<label class="br-toggle small"><input type="checkbox" data-cat="${c.id}" ${off ? "" : "checked"} ${admin ? "" : "disabled"}> Zeigen</label>`}
+      </li>`;
+    }).join("")}</ul>`;
+    box.querySelectorAll("[data-cat]").forEach((cb) => (cb.onchange = () => this.setMuted(cb.dataset.cat, !cb.checked)));
+    box.querySelectorAll("[data-go]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); showTab(a.dataset.go); }));
   }
 
   render() {
@@ -128,6 +200,7 @@ class TopMenus {
     this.bellBtn.title = notes.length ? `${notes.length} Hinweis${notes.length > 1 ? "e" : ""}` : "Keine Hinweise";
     if (!this.bellPop.hidden) this.renderBell(notes);
     if (!this.powerPop.hidden) this.renderPower();
+    this.renderRules();
   }
 
   renderBell(notes) {
