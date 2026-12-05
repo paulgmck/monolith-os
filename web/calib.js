@@ -15,6 +15,8 @@ const RE = {
 /** "adxl345 bett" -> "bett", "adxl345" -> "adxl345" (für CHIP=) */
 function chipArg(chip) { return String(chip).trim().split(/\s+/).pop(); }
 
+const SHAPER_LAST_KEY = "shaper_last";
+
 class Calibration {
   constructor() {
     this.cfg = {};            // configfile.settings
@@ -65,6 +67,44 @@ class Calibration {
     } catch (e) { /* Klipper nicht bereit */ }
     await this.setup.load();
     this.renderStatus();
+    // Nach Neuladen/Neustart: letzte gespeicherte Messung wieder anzeigen
+    if (!this.shaper.running && !Object.keys(this.shaper.results).length && !this._savedShown) {
+      this._savedShown = true;
+      await this.loadSavedResults();
+    }
+  }
+
+  /** Letzte Messung (Tabellen) liegt in Moonrakers Datenbank, die Messkurven in logs/monolith_shaper_*.csv */
+  async loadSavedResults() {
+    try {
+      const r = await App.api.call("server.database.get_item", { namespace: "monolith_user", key: SHAPER_LAST_KEY });
+      const v = r.value || {};
+      if (!v.results || !Object.keys(v.results).length || this.shaper.running || Object.keys(this.shaper.results).length) return;
+      this.shaper.results = v.results;
+      this.shaper.savedTime = v.time || 0;
+      await this.showResults({ saved: true });
+    } catch (e) {
+      // Messung von vor dieser Funktion: Kurven aus logs/*.csv, Shaper aus printer.cfg
+      const is = (this.cfg || {}).input_shaper || {};
+      const results = {};
+      for (const ax of ["x", "y"]) {
+        const name = is["shaper_type_" + ax], freq = parseFloat(is["shaper_freq_" + ax]);
+        if (name && freq > 0) results[ax] = { shapers: [], recommended: { name, freq } };
+      }
+      if (!Object.keys(results).length || this.shaper.running || Object.keys(this.shaper.results).length) return;
+      this.shaper.results = results;
+      this.shaper.savedTime = 0;
+      await this.showResults({ saved: true });
+    }
+  }
+
+  async storeResults() {
+    try {
+      let old = {};
+      try { old = ((await App.api.call("server.database.get_item", { namespace: "monolith_user", key: SHAPER_LAST_KEY })).value || {}).results || {}; } catch (e) { /* neu */ }
+      const results = Object.assign({}, old, JSON.parse(JSON.stringify(this.shaper.results)));
+      await App.api.call("server.database.post_item", { namespace: "monolith_user", key: SHAPER_LAST_KEY, value: { time: Math.round(Date.now() / 1000), results } });
+    } catch (e) { /* Anzeige klappt trotzdem */ }
   }
 
   renderStatus() {
@@ -279,10 +319,11 @@ class Calibration {
       this.q("#shaper-progress div").style.width = "100%";
       await this.gcode(`MONOLITH_SHAPER_EXPORT NAME=${SHAPER_NAME}`).catch(() => {});
       await this.showResults();
+      await this.storeResults();
       this.setShaperMsg("Messung fertig. Ergebnis prüfen und speichern.", "ok");
     } catch (e) {
       this.setShaperMsg(e.message, "err");
-      if (Object.keys(s.results).length) await this.showResults();
+      if (Object.keys(s.results).length) { await this.showResults(); await this.storeResults(); }
     } finally {
       s.running = false;
       this.q("#shaper-progress").hidden = true;
@@ -296,13 +337,13 @@ class Calibration {
     return parseShaperCsv(await res.text());
   }
 
-  async showResults() {
+  async showResults(opts = {}) {
     const box = this.q("#shaper-results");
     box.innerHTML = "";
     const accels = [];
     for (const axis of ["x", "y"]) {
       const r = this.shaper.results[axis];
-      if (!r || !r.shapers.length) continue;
+      if (!r || (!r.shapers.length && !(opts.saved && r.recommended))) continue;
       const rec = r.recommended || r.shapers[0];
       const recFull = r.shapers.find((s) => s.name === rec.name && Math.abs(s.freq - rec.freq) < 0.05) || r.shapers.find((s) => s.name === rec.name);
       if (recFull && recFull.accel) accels.push(recFull.accel);
@@ -310,10 +351,11 @@ class Calibration {
       div.className = "shaper-axis";
       div.innerHTML = `
         <div class="card-head"><h3>${axis.toUpperCase()}-Achse</h3>
-          <span class="pill pill-ok">Empfohlen: ${rec.name.toUpperCase()} · ${rec.freq.toFixed(1).replace(".", ",")} Hz</span></div>
+          <span class="pill pill-ok">${r.shapers.length ? "Empfohlen" : "Eingestellt"}: ${rec.name.toUpperCase()} · ${rec.freq.toFixed(1).replace(".", ",")} Hz</span></div>
         <div class="legend"><span><span class="swatch s1"></span>ohne Shaper</span><span><span class="swatch s2"></span>mit ${rec.name.toUpperCase()}</span><span>Schwingung relativ zur Spitze</span></div>
         <div class="chart spectrum" role="img" aria-label="Schwingungsspektrum ${axis.toUpperCase()}-Achse"></div>
-        <table class="shaper-table">
+        ${r.shapers.length ? "" : '<p class="muted small">Aktuell eingestellt (Messwerte der Tabelle aus dieser Messung nicht gespeichert).</p>'}
+        <table class="shaper-table"${r.shapers.length ? "" : " hidden"}>
           <thead><tr><th>Shaper</th><th>Frequenz</th><th>Restschwingung</th><th>Glättung</th><th>max. Beschl.</th></tr></thead>
           <tbody>${r.shapers.map((s) => `<tr class="${s === recFull ? "rec" : ""}">
             <td>${s.name.toUpperCase()}${s === recFull ? " ★" : ""}</td><td>${s.freq.toFixed(1)} Hz</td>
@@ -343,6 +385,15 @@ class Calibration {
         chartEl.outerHTML = '<p class="muted small">Diagramm nicht verfügbar (Messdatei nicht lesbar).</p>';
         div.querySelector(".legend").hidden = true;
       }
+    }
+    if (box.children.length && opts.saved) {
+      const t = this.shaper.savedTime ? new Date(this.shaper.savedTime * 1000) : null;
+      const cap = document.createElement("p");
+      cap.className = "muted small shaper-saved-cap";
+      cap.textContent = "Letzte Messung" + (t ? " vom " + t.toLocaleDateString("de-DE") + ", " + t.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) + " Uhr" : "") + ".";
+      box.prepend(cap);
+      this.q("#shaper-save-row").hidden = true;
+      return;
     }
     if (box.children.length) {
       const sug = accels.length ? Math.min(...accels) : 0;

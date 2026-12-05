@@ -297,7 +297,7 @@ def make_handler(role="admin", setup_done=True, login_required=False, sent=None)
                 for line in ("Updating Repo...", "Restarting service klipper", "Update Finished"):
                     ws.send(json.dumps({"jsonrpc": "2.0", "method": "notify_update_response", "params": [
                         {"message": line, "application": p.get("name", "full"), "proc_id": 1, "complete": line == "Update Finished"}]}))
-            DBKEYS = ("queue", "maintenance", "costs", "bell")
+            DBKEYS = ("queue", "maintenance", "costs", "bell", "shaper_last")
             if m == "server.database.post_item" and p.get("key") in DBKEYS:
                 shared.setdefault("db", {})[p["key"]] = p["value"]
                 return reply(msg, {"namespace": p["namespace"], "key": p["key"], "value": p["value"]})
@@ -961,6 +961,17 @@ def main():
         # portabler Sensor: wird vor SAVE_CONFIG abgemeldet
         assert "variable_active: False" in UPLOADS[-1] and "[mcu accel]" not in UPLOADS[-1].split("# monolith-shaper")[1].split("\n", 1)[1]
         assert "MONOLITH_SET_ACCEL ACCEL=4200" in scripts and "SAVE_CONFIG" in scripts, scripts
+        # Messung bleibt sichtbar: nach Neuladen aus der Datenbank (Tabellen) und logs/*.csv (Kurven)
+        assert set(h.shared["db"]["shaper_last"]["results"]) == {"x", "y"}
+        page.evaluate("calib.shaper.results = {}; document.querySelector('#shaper-results').innerHTML = ''; calib.loadSavedResults()")
+        page.wait_for_selector(".shaper-saved-cap")
+        assert page.locator(".shaper-axis").count() == 2 and page.is_hidden("#shaper-save-row")
+        assert "Letzte Messung vom" in page.text_content(".shaper-saved-cap")
+        # ältere Messung ohne gespeicherte Tabellen: Kurven + eingestellter Shaper
+        del h.shared["db"]["shaper_last"]
+        page.evaluate("calib.cfg.input_shaper = {shaper_type_x: 'mzv', shaper_freq_x: '60.8', shaper_type_y: 'mzv', shaper_freq_y: '40'}; calib.shaper.results = {}; document.querySelector('#shaper-results').innerHTML = ''; calib.loadSavedResults()")
+        page.wait_for_selector(".shaper-saved-cap")
+        assert page.locator(".shaper-axis").count() == 2 and "Eingestellt: MZV" in page.text_content(".shaper-axis")
 
         # Pressure Advance – Druck nur, wenn nichts läuft: Status auf "standby"
         page.click("#sidenav [data-sub=pa]")
