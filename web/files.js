@@ -36,11 +36,62 @@ async function loadFiles() {
   try {
     const r = await App.api.call("server.files.get_directory", { path: "gcodes" + (filesPath ? "/" + filesPath : ""), extended: true });
     filesCache = r.files || [];
+    renderDisk(r.disk_usage);
     renderFiles(r.dirs || []);
   } catch (e) {
     box.innerHTML = '<p class="muted">Dateiliste nicht verfügbar.</p>';
   }
 }
+
+function fmtBytes(n) {
+  if (!(n >= 0)) return "–";
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let i = 0;
+  while (n >= 1000 && i < units.length - 1) { n /= 1000; i++; }
+  return (i >= 3 ? n.toFixed(1) : Math.round(n)).toString().replace(".", ",") + " " + units[i];
+}
+
+/** Freier Speicherplatz der SD-Karte (Moonraker liefert ihn bei jeder Ordnerabfrage mit) */
+function renderDisk(du) {
+  const box = $("#files-disk");
+  if (!du || !du.total) { box.hidden = true; return; }
+  const usedPct = Math.min(100, Math.round((du.used / du.total) * 100));
+  box.hidden = false;
+  $("#files-disk-text").textContent = `Frei: ${fmtBytes(du.free)} von ${fmtBytes(du.total)}`;
+  const fill = $("#files-disk-fill");
+  fill.style.width = usedPct + "%";
+  box.classList.toggle("low", du.free < 1e9 || usedPct >= 90);
+  box.title = `${usedPct} % belegt`;
+}
+
+async function makeFolder() {
+  const name = (prompt("Name des neuen Ordners:") || "").trim();
+  if (!name) return;
+  if (/[\/\\]/.test(name) || name.startsWith(".") || name.length > 100) {
+    toast("Ungültiger Name – ohne / und \\, nicht mit einem Punkt beginnen.", true);
+    return;
+  }
+  await run(async () => {
+    await App.api.call("server.files.post_directory", { path: "gcodes/" + (filesPath ? filesPath + "/" : "") + name });
+    toast(`Ordner „${name}“ angelegt`);
+    loadFiles();
+  });
+}
+
+async function downloadFile(rel) {
+  try {
+    const res = await App.authFetch("/server/files/gcodes/" + rel.split("/").map(encodeURIComponent).join("/"));
+    if (!res.ok) throw new Error("Download fehlgeschlagen (" + res.status + ")");
+    const url = URL.createObjectURL(await res.blob());
+    const a = document.createElement("a");
+    a.href = url; a.download = rel.split("/").pop();
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  } catch (e) { toast(e.message, true); }
+}
+
+const DL_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>';
+const DEL_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>';
 
 function renderFiles(dirs) {
   const box = $("#files");
@@ -68,6 +119,23 @@ function renderFiles(dirs) {
     el.innerHTML = DIR_ICON + "<span class='file-name'></span>";
     el.querySelector(".file-name").textContent = d.dirname;
     el.onclick = () => { filesPath = (filesPath ? filesPath + "/" : "") + d.dirname; loadFiles(); };
+    if (App.can("bediener")) {
+      const del = document.createElement("button");
+      del.type = "button"; del.className = "btn btn-small btn-icon btn-icon-del dir-del";
+      del.title = "Ordner löschen"; del.setAttribute("aria-label", `Ordner „${d.dirname}“ löschen`);
+      del.innerHTML = DEL_ICON;
+      del.onclick = (ev) => {
+        ev.stopPropagation();
+        const path = "gcodes/" + (filesPath ? filesPath + "/" : "") + d.dirname;
+        if (!confirm(`Ordner „${d.dirname}“ löschen? Das geht nur, wenn er leer ist.`)) return;
+        run(async () => {
+          try { await App.api.call("server.files.delete_directory", { path, force: false }); }
+          catch (e) { throw new Error(/not empty|nicht leer/i.test(e.message) ? "Der Ordner ist nicht leer – erst die Dateien darin löschen." : e.message); }
+          loadFiles();
+        });
+      };
+      el.appendChild(del);
+    }
     box.appendChild(el);
   }
   if (!files.length && !box.children.length) {
@@ -98,14 +166,18 @@ function renderFiles(dirs) {
       }).catch(() => {});
     }
     const actions = card.querySelector(".file-actions");
+    const dl = document.createElement("button");
+    dl.className = "btn btn-small btn-icon"; dl.title = "Herunterladen"; dl.setAttribute("aria-label", `„${f.filename}“ herunterladen`);
+    dl.innerHTML = DL_ICON;
+    dl.onclick = () => downloadFile(rel);
+    let del = null;
     if (App.can("bediener")) {
       const pr = document.createElement("button");
       pr.className = "btn btn-small btn-primary"; pr.textContent = "Drucken"; pr.dataset.print = rel;
       pr.onclick = () => run(async () => { if (await printCtl.confirmPrint(rel)) await App.api.call("printer.print.start", { filename: rel }); });
-      const del = document.createElement("button");
-      // als kleines Symbol – drei Textknöpfe passen nicht in eine schmale Karte
-      del.className = "btn btn-small btn-icon"; del.title = "Löschen"; del.setAttribute("aria-label", `„${f.filename}“ löschen`);
-      del.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>';
+      del = document.createElement("button");
+      del.className = "btn btn-small btn-icon btn-icon-del"; del.title = "Löschen"; del.setAttribute("aria-label", `„${f.filename}“ löschen`);
+      del.innerHTML = DEL_ICON;
       del.onclick = () => {
         if (!confirm(`„${f.filename}“ löschen?`)) return;
         run(async () => { await App.api.call("server.files.delete_file", { path: "gcodes/" + rel }); loadFiles(); });
@@ -113,8 +185,15 @@ function renderFiles(dirs) {
       const qb = document.createElement("button");
       qb.className = "btn btn-small"; qb.textContent = "Einreihen"; qb.title = "In die Warteschlange";
       qb.onclick = () => run(() => printQueue.add(rel));
-      actions.append(pr, qb, del);
+      actions.append(pr, qb);
     }
+    // Herunterladen/Löschen als kleine Symbole oben rechts auf dem Vorschaubild –
+    // in der Knopfzeile ist in schmalen Karten kein Platz dafür
+    const tools = document.createElement("div");
+    tools.className = "file-tools";
+    tools.append(dl);
+    if (del) tools.append(del);
+    card.appendChild(tools);
     box.appendChild(card);
   }
   render();

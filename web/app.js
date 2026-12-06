@@ -65,6 +65,7 @@ function bindUi() {
     b.classList.add("active"); chart.setWindow(+b.dataset.min);
   }));
 
+  $("#files-mkdir").onclick = () => makeFolder();
   $("#upload").onchange = async (ev) => {
     const file = ev.target.files[0];
     if (!file) return;

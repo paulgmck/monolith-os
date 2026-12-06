@@ -379,7 +379,24 @@ dialog h2 { font-size: 1.1rem; }
 .file-actions .btn { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .file-actions .btn-icon { flex: none; width: 34px; padding: 0; display: grid; place-items: center; }
 .file-actions .btn-icon svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.file-actions .btn-icon:hover { color: var(--danger); border-color: var(--danger); }
+.file-actions .btn-icon:hover { color: var(--accent); border-color: var(--accent); }
+.file-actions .btn-icon-del:hover, .dir-del:hover { color: var(--danger); border-color: var(--danger); }
+.files-disk { display: flex; align-items: center; gap: 10px; color: var(--muted); margin: -4px 0 10px; }
+.files-disk-bar { flex: 0 1 160px; height: 6px; background: var(--line); border-radius: 99px; overflow: hidden; }
+.files-disk-bar > div { height: 100%; width: 0; background: var(--accent); }
+.files-disk.low { color: var(--danger); }
+.files-disk.low .files-disk-bar > div { background: var(--danger); }
+.file-dir { position: relative; }
+.file-card { position: relative; }
+.file-tools { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; }
+.file-tools .btn-icon { width: 30px; height: 30px; padding: 0; display: grid; place-items: center; background: var(--surface); }
+.file-tools .btn-icon svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.file-tools .btn-icon:hover { color: var(--accent); border-color: var(--accent); }
+.file-tools .btn-icon-del:hover { color: var(--danger); border-color: var(--danger); }
+.dir-del { position: absolute; top: 6px; right: 6px; width: 30px; height: 30px; padding: 0; display: grid; place-items: center; opacity: 0; transition: opacity .15s; }
+.dir-del svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.file-dir:hover .dir-del, .file-dir:focus-within .dir-del, .dir-del:focus-visible { opacity: 1; }
+@media (hover: none) { .dir-del { opacity: 1; } }
 .file-dir { flex-direction: row; align-items: center; gap: 10px; padding: 12px; cursor: pointer; }
 .file-dir svg { width: 22px; height: 22px; stroke: var(--muted); fill: none; stroke-width: 1.5; }
 

@@ -226,7 +226,8 @@ def make_handler(role="admin", setup_done=True, login_required=False, sent=None)
                 "access.get_user": {"username": "anna"},
                 "printer.objects.subscribe": {"eventtime": 1, "status": STATUS},
                 "server.files.list": FILES,
-                "server.files.get_directory": {"dirs": [{"dirname": "Projekte"}, {"dirname": ".thumbs"}], "files": [
+                "server.files.get_directory": {"disk_usage": {"total": 29_000_000_000, "used": 12_400_000_000, "free": 16_600_000_000},
+                                               "dirs": [{"dirname": "Projekte"}, {"dirname": ".thumbs"}], "files": [
                     {"filename": "halterung_v3.gcode", "modified": NOW - 3600, "size": 1, "estimated_time": 6420,
                      "filament_total": 8120, "filament_weight_total": 24.2, "filament_type": "PLA", "layer_height": 0.2,
                      "slicer": "OrcaSlicer", "thumbnails": [{"width": 32, "height": 32, "relative_path": ".thumbs/halterung_v3-32x32.png"},
@@ -654,6 +655,23 @@ def main():
         over = page.evaluate("[...document.querySelectorAll('#files .file-card:not(.file-dir)')].filter(c => [...c.querySelectorAll('.file-actions .btn')].some(b => b.getBoundingClientRect().right > c.getBoundingClientRect().right - 1)).length")
         assert over == 0, over
         page.locator("#files .file-card:not(.file-dir) >> nth=0").screenshot(path=os.path.join(OUT, "40_dateikarte.png"))
+        # Speicherplatz, Ordner anlegen/löschen, Herunterladen
+        assert page.text_content("#files-disk-text") == "Frei: 16,6 GB von 29,0 GB", page.text_content("#files-disk-text")
+        page.once("dialog", lambda d: d.accept("Ersatzteile"))
+        page.click("#files-mkdir")
+        page.wait_for_timeout(300)
+        assert any(mm["method"] == "server.files.post_directory" and mm["params"]["path"] == "gcodes/Ersatzteile" for mm in sent)
+        page.once("dialog", lambda d: d.accept("../böse"))
+        page.click("#files-mkdir")
+        page.wait_for_timeout(200)
+        assert not any(mm["method"] == "server.files.post_directory" and "böse" in mm["params"]["path"] for mm in sent)
+        page.once("dialog", lambda d: d.accept())
+        page.click("#files .file-dir .dir-del", force=True)
+        page.wait_for_timeout(300)
+        assert any(mm["method"] == "server.files.delete_directory" and mm["params"] == {"path": "gcodes/Projekte", "force": False} for mm in sent)
+        with page.expect_download() as gdl:
+            page.locator("#files .file-card:not(.file-dir) >> nth=0").locator(".file-tools button[title=Herunterladen]").click()
+        assert gdl.value.suggested_filename.endswith(".gcode"), gdl.value.suggested_filename
         # Warteschlange: zwei Dateien einreihen
         cards = page.locator("#files .file-card:not(.file-dir)")
         cards.nth(0).locator("text=Einreihen").click()

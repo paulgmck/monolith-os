@@ -350,11 +350,16 @@
               <option value="name">Name</option>
               <option value="time">Druckdauer</option>
             </select>
+            <button type="button" class="btn btn-small" id="files-mkdir" data-need="bediener">Neuer Ordner</button>
             <label class="btn btn-small btn-primary" data-need="bediener">
               Hochladen
               <input id="upload" type="file" accept=".gcode,.g,.gco" hidden>
             </label>
           </div>
+        </div>
+        <div class="files-disk small" id="files-disk" hidden>
+          <span id="files-disk-text"></span>
+          <div class="files-disk-bar" aria-hidden="true"><div id="files-disk-fill"></div></div>
         </div>
         <nav class="crumbs small" id="files-crumbs" aria-label="Ordner"></nav>
         <div id="files-thumb-hint" class="hint-box small" hidden></div>
