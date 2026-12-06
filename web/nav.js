@@ -1,7 +1,7 @@
 /* monolithOS – Navigation: Reiter, Seitenmenü und dessen Statuszeilen */
 "use strict";
 // =================================================================== Bedienelemente
-const TAB_TITLE = { overview: "Übersicht", files: "Dateien", history: "Verlauf", stats: "Statistik", spools: "Spulen",
+const TAB_TITLE = { printers: "Alle Drucker", overview: "Übersicht", files: "Dateien", history: "Verlauf", stats: "Statistik", spools: "Spulen",
                     calib: "Kalibrierung", settings: "Einstellungen" };
 /* Seiten mit Menü links: je Punkt genau ein Widget */
 const SIDENAV = {
@@ -9,7 +9,7 @@ const SIDENAV = {
     ["zoffset", "Z-Offset"], ["first-layer", "Erste Schicht"], ["mesh", "Bettnetz"],
     ["mesh-plan", "Netz vor dem Druck"], ["pa", "Pressure Advance"], ["shaper", "Input Shaper"]] }] },
   settings: { groups: [
-    { title: "Drucker", items: [["startseq", "Startablauf"], ["maint", "Wartung"], ["config", "Konfiguration"], ["device", "Gerätedaten"], ["cams", "Kamera"], ["setup", "Einrichtungsassistent"]] },
+    { title: "Drucker", items: [["startseq", "Startablauf"], ["maint", "Wartung"], ["config", "Konfiguration"], ["device", "Gerätedaten"], ["cams", "Kamera"], ["setup", "Einrichtungsassistent"], ["printers", "Weitere Drucker"]] },
     { title: "Benutzer & Zugang", items: [["users", "Benutzer"], ["slicer", "Slicer-Verbindung"], ["notify", "Benachrichtigungen"]] },
     { title: "System", items: [["updates", "Updates"], ["backups", "Sicherungen"], ["services", "Dienste"], ["firmware", "Firmware"], ["diag", "Diagnose"]] },
   ] },
@@ -53,8 +53,9 @@ function showTab(name) {
   $$(".tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === main));
   $$(".tab").forEach((t) => (t.hidden = t.id !== "tab-" + main));
   if (main === "overview" && window.layout) requestAnimationFrame(() => layout.fitAll());
-  $("#layout-edit").hidden = !!SIDENAV[main];
+  $("#layout-edit").hidden = !!SIDENAV[main] || main === "printers";
   renderSidenav(main, sub);
+  if (main === "printers" && window.printers) printers.onTabShown();
   if (main === "history") loadHistory();
   if (main === "stats") loadStats();
   if (main === "overview") { printQueue.load(); maintenance.load(); }
@@ -73,6 +74,7 @@ function showTab(name) {
     if (sub === "backups") admin.loadBackups();
     if (sub === "services") admin.loadServices();
     if (sub === "firmware") firmware.load();
+    if (sub === "printers") printers.loadSettings();
     if (sub === "maint") maintenance.load();
   }
   updateCameraStream();

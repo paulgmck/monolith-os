@@ -936,3 +936,38 @@ body:has(#tab-overview:not([hidden])) { --page-max: 2560px; }
 #tab-overview.fit [data-widget="queue"] .queue-list { overflow: auto; }
 #tab-overview.fit .hero-layers { min-height: 0; }
 main:has(#tab-overview.fit) { padding-bottom: 12px; }
+
+/* ---------------------------------------------------------------- Mehrere Drucker */
+.printer-menu { position: relative; }
+.printer-switch { display: inline-flex; align-items: center; gap: 6px; background: transparent; border: 1px solid transparent; border-radius: var(--radius-sm); padding: 5px 8px; color: var(--bar-muted); cursor: pointer; font: inherit; max-width: 320px; }
+.printer-switch:hover, .printer-switch[aria-expanded="true"] { border-color: #3f4d5b; color: var(--bar-text); }
+.printer-switch svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.printer-switch .appbar-device { overflow: hidden; text-overflow: ellipsis; color: inherit; }
+.printer-switch .ps-icon { display: none; }
+@media (max-width: 900px) { .printer-switch .ps-icon { display: block; } .printer-switch .ps-chev { display: none; } }
+.printer-pop { width: 300px; }
+.pf-row { width: 100%; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.pf-row:hover { background: var(--surface-2); }
+.pf-row.active .tp-name { font-weight: 600; }
+.pf-check { color: var(--ok); font-weight: 700; padding-right: 6px; }
+.pf-pop-actions { display: flex; gap: 8px; padding: 4px 16px 6px; flex-wrap: wrap; }
+.pf-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+.pf-head p { margin: 0; }
+.pf-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+.pf-card { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+.pf-card.is-active { outline: 2px solid var(--accent); outline-offset: -2px; }
+.pf-snap-wrap { aspect-ratio: 16 / 9; background: var(--surface-2); display: flex; align-items: center; justify-content: center; }
+.pf-snap { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pf-body { padding: 12px 16px 16px; display: grid; gap: 6px; }
+.pf-title { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.pf-title b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-host, .pf-file, .pf-temps { margin: 0; }
+.pf-file { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-temps { display: flex; gap: 14px; }
+.pf-card .progress { margin: 2px 0 4px; }
+.pf-settings h3 { margin: 18px 0 4px; font-size: 1rem; }
+.pf-settings h3:first-child { margin-top: 0; }
+.pf-list { list-style: none; margin: 8px 0 12px; padding: 0; border-top: 1px solid var(--line); }
+.pf-li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.pf-li > span:first-child { min-width: 0; }
+#instance-dialog select#inst-serial { flex: 1; min-width: 0; }

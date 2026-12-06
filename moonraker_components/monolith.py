@@ -70,7 +70,7 @@ ADMIN_ONLY = {
     "/server/monolith/firmware",
 }
 # Nur Admins dürfen hier etwas ändern (Lesen dürfen Bediener)
-ADMIN_WRITE = {"/server/restart", "/server/webcams/item", "/server/config"}
+ADMIN_WRITE = {"/server/restart", "/server/webcams/item", "/server/config", "/server/monolith/instances"}
 FILE_WRITE_ENDPOINTS = {
     "/server/files/upload", "/server/files/delete_file", "/server/files/move",
     "/server/files/copy", "/server/files/directory", "/server/files/zip",
@@ -475,6 +475,235 @@ def build_diagnostics(data_path, info):
     return buf.getvalue()
 
 
+# ====================================================================== Weitere Drucker an diesem Pi
+# Jeder weitere Drucker bekommt ein eigenes Klipper + Moonraker mit eigenem Datenordner
+# ~/printer_<n>_data (wie bei KIAUH). Die Dateien schreibt diese Komponente selbst;
+# nur Dienste und nginx braucht root (scripts/monolith-instance.sh über sudo).
+INSTANCE_MIN, INSTANCE_MAX = 2, 9
+INSTANCE_TEMPLATES = {
+    "copy": None,                                   # Kopie der printer.cfg dieses Druckers
+    "ender3v2neo": "printer-ender3-v2-neo.cfg",
+    "generic": "printer.cfg",
+}
+
+
+def instance_port(n):
+    return 7124 + int(n)
+
+
+def instance_data_dir(home, n):
+    return pathlib.Path(home) / ("printer_%d_data" % int(n))
+
+
+def _split_sections(text):
+    """[(name|None, [zeilen])] – Kopfzeilen bleiben in ihren Abschnitten."""
+    out, name, cur = [], None, []
+    for line in text.splitlines(keepends=True):
+        m = re.match(r"^\[([^\]]+)\]", line)
+        if m:
+            out.append((name, cur))
+            name, cur = m.group(1).strip(), []
+        cur.append(line)
+    out.append((name, cur))
+    return out
+
+
+def build_instance_moonraker_conf(base_text, n, data_dir):
+    """moonraker.conf für Drucker n aus der des ersten Druckers: eigener Port und Socket,
+    keine Update-Verwaltung (die erledigt der erste Drucker für alle)."""
+    parts = []
+    for name, lines in _split_sections(base_text):
+        if name and name.split()[0] == "update_manager":
+            continue
+        if name == "server":
+            new = []
+            for line in lines:
+                if re.match(r"^\s*port\s*:", line):
+                    line = "port: %d\n" % instance_port(n)
+                elif re.match(r"^\s*klippy_uds_address\s*:", line):
+                    line = "klippy_uds_address: %s/comms/klippy.sock\n" % data_dir
+                new.append(line)
+            lines = new
+        parts.append("".join(lines))
+    text = "".join(parts)
+    if "klippy_uds_address" not in text:
+        text = text.replace("[server]\n", "[server]\nklippy_uds_address: %s/comms/klippy.sock\n" % data_dir, 1)
+    return text
+
+
+def set_mcu_serial(cfg_text, serial):
+    """serial: im Abschnitt [mcu] setzen (einfügen, falls er fehlt)."""
+    out, in_mcu, done = [], False, False
+    for line in cfg_text.splitlines(keepends=True):
+        m = re.match(r"^\[([^\]]+)\]", line)
+        if m:
+            if in_mcu and not done:
+                out.append("serial: %s\n" % serial)
+                done = True
+            in_mcu = m.group(1).strip() == "mcu"
+        elif in_mcu and re.match(r"^\s*serial\s*:", line):
+            line = "serial: %s\n" % serial
+            done = True
+        out.append(line)
+    if in_mcu and not done:
+        out.append("serial: %s\n" % serial)
+        done = True
+    if not done:
+        out.append("\n[mcu]\nserial: %s\n" % serial)
+    return "".join(out)
+
+
+def get_mcu_serial(cfg_text):
+    in_mcu = False
+    for line in cfg_text.splitlines():
+        m = re.match(r"^\[([^\]]+)\]", line)
+        if m:
+            in_mcu = m.group(1).strip() == "mcu"
+        elif in_mcu:
+            m = re.match(r"^\s*serial\s*:\s*(\S+)", line)
+            if m:
+                return m.group(1)
+    return None
+
+
+def build_instance_printer_cfg(text, serial):
+    """Ohne SAVE_CONFIG-Block (Kalibrierung gehört zum anderen Drucker), mit eigenem Anschluss."""
+    text = re.split(r"^#\*# <-+ SAVE_CONFIG -+>", text, maxsplit=1, flags=re.M)[0].rstrip() + "\n"
+    return set_mcu_serial(text, serial)
+
+
+def repo_head(repo_dir):
+    """Aktueller Commit des Software-Repos (ohne git-Aufruf)."""
+    git = pathlib.Path(repo_dir) / ".git"
+    try:
+        head = (git / "HEAD").read_text().strip()
+        if not head.startswith("ref:"):
+            return head
+        ref = head.split(None, 1)[1]
+        f = git / ref
+        if f.exists():
+            return f.read_text().strip()
+        for line in (git / "packed-refs").read_text().splitlines():
+            if line.endswith(" " + ref):
+                return line.split()[0]
+    except (OSError, IndexError):
+        pass
+    return ""
+
+
+def asvc_update(text, add=(), remove=()):
+    names = [x.strip() for x in text.splitlines() if x.strip()]
+    names = [x for x in names if x not in remove]
+    names += [x for x in add if x not in names]
+    return "\n".join(names) + "\n"
+
+
+def serial_devices(dev_root="/dev/serial"):
+    """[{dev, by_path, by_id}] – Creality-Boards melden sich alle gleich (by-id), unterscheidbar
+    sind sie nur am USB-Anschluss (by-path)."""
+    root = pathlib.Path(dev_root)
+    devs = {}
+    for kind in ("by-path", "by-id"):
+        d = root / kind
+        if not d.is_dir():
+            continue
+        for link in sorted(d.iterdir()):
+            try:
+                real = os.path.realpath(str(link))
+            except OSError:
+                continue
+            e = devs.setdefault(real, {"dev": real, "by_path": None, "by_id": None})
+            e["by_path" if kind == "by-path" else "by_id"] = str(link)
+    return sorted(devs.values(), key=lambda e: e["dev"])
+
+
+def fix_shared_serial(cfg_text, new_serial, devices):
+    """Steht im ersten Drucker ein by-id-Pfad, den auch der neue Drucker hat (gleiche Boards),
+    wird er auf den festen USB-Anschluss (by-path) des anderen Geräts umgestellt.
+    Gibt den neuen Text zurück oder None, wenn nichts zu tun ist."""
+    cur = get_mcu_serial(cfg_text)
+    if not cur or "/by-id/" not in cur:
+        return None
+    new = next((d for d in devices if new_serial in (d["by_path"], d["by_id"], d["dev"])), None)
+    if not new or new["by_id"] != cur:
+        return None
+    others = [d for d in devices if d["by_id"] == cur and d is not new and d["by_path"]]
+    if len(others) != 1:
+        return None
+    return set_mcu_serial(cfg_text, others[0]["by_path"])
+
+
+def list_instances(home):
+    """Weitere Drucker an diesem Pi (Datenordner printer_<n>_data)."""
+    res = []
+    for d in sorted(pathlib.Path(home).glob("printer_*_data")):
+        m = re.match(r"^printer_(\d+)_data$", d.name)
+        if not m or not (d / "config" / "moonraker.conf").exists():
+            continue
+        n = int(m.group(1))
+        if not INSTANCE_MIN <= n <= INSTANCE_MAX:
+            continue
+        name = "Drucker %d" % n
+        try:
+            name = json.loads((d / "monolith" / "instance.json").read_text()).get("name") or name
+        except (OSError, ValueError):
+            pass
+        res.append({"n": n, "name": name, "path": "/p%d" % n, "port": instance_port(n),
+                    "data_dir": str(d)})
+    return res
+
+
+def next_instance_number(home):
+    used = {i["n"] for i in list_instances(home)}
+    used |= {int(m.group(1)) for d in pathlib.Path(home).glob("printer_*_data*")
+             for m in [re.match(r"^printer_(\d+)_data", d.name)] if m}
+    for n in range(INSTANCE_MIN, INSTANCE_MAX + 1):
+        if n not in used:
+            return n
+    return None
+
+
+def build_instance_moonraker_env(base_env, base_data_dir, data_dir, home):
+    """moonraker.env des ersten Druckers mit dem neuen Datenordner."""
+    if base_env and str(base_data_dir) in base_env:
+        return base_env.replace(str(base_data_dir), str(data_dir))
+    return ('MOONRAKER_DATA_PATH="%s"\nMOONRAKER_ARGS="-m moonraker"\nPYTHONPATH="%s/moonraker"\n'
+            % (data_dir, home))
+
+
+def write_instance_files(home, n, name, printer_cfg, base_moonraker_conf, repo_dir,
+                         base_env="", base_data_dir=""):
+    """Datenordner des neuen Druckers anlegen (läuft als normaler Benutzer)."""
+    d = instance_data_dir(home, n)
+    for sub in ("config", "logs", "gcodes", "systemd", "comms", "database", "monolith"):
+        (d / sub).mkdir(parents=True, exist_ok=True)
+    (d / "config" / "printer.cfg").write_text(printer_cfg)
+    (d / "config" / "moonraker.conf").write_text(build_instance_moonraker_conf(base_moonraker_conf, n, d))
+    (d / "config" / "monolith_notify.conf").write_text("# Keine Benachrichtigungen eingerichtet (monolithOS-App)\n")
+    macros = d / "config" / "monolith_macros.cfg"
+    src = pathlib.Path(repo_dir) / "config" / "monolith_macros.cfg"
+    if not macros.exists() and src.exists():
+        try:
+            macros.symlink_to(src)
+        except OSError:
+            shutil.copy(str(src), str(macros))
+    shaper_src = pathlib.Path(repo_dir) / "config" / "input_shaper"
+    if shaper_src.is_dir():
+        (d / "config" / "input_shaper").mkdir(exist_ok=True)
+        for f in shaper_src.glob("*.cfg"):
+            dst = d / "config" / "input_shaper" / f.name
+            if not dst.exists():
+                shutil.copy(str(f), str(dst))
+    klipper = pathlib.Path(home) / "klipper"
+    (d / "systemd" / "klipper.env").write_text(
+        'KLIPPER_ARGS="%s/klippy/klippy.py %s/config/printer.cfg -l %s/logs/klippy.log '
+        '-I %s/comms/klippy.serial -a %s/comms/klippy.sock"\n' % (klipper, d, d, d, d))
+    (d / "systemd" / "moonraker.env").write_text(build_instance_moonraker_env(base_env, base_data_dir, d, home))
+    (d / "moonraker.asvc").write_text(asvc_update("", add=["klipper-%d" % n, "moonraker-%d" % n, "crowsnest", "Spoolman"]))
+    (d / "monolith" / "instance.json").write_text(json.dumps({"name": name, "n": n}))
+    return d
+
+
 class MonolithComponent:
     def __init__(self, config):
         from ..common import APIDefinition, RequestType   # nur in Moonraker verfügbar
@@ -520,6 +749,20 @@ class MonolithComponent:
         self.server.register_endpoint(
             "/server/monolith/firmware", RequestType.GET | RequestType.POST,
             self._handle_firmware)
+
+        # Weitere Drucker an diesem Pi
+        self.home = pathlib.Path(os.path.expanduser("~"))
+        # die Komponente ist ein Link auf ~/monolith-os/moonraker_components/monolith.py
+        self.repo_dir = pathlib.Path(os.path.realpath(__file__)).parents[1]
+        if not (self.repo_dir / "scripts").is_dir():
+            self.repo_dir = self.home / "monolith-os"
+        self.instance_busy = False
+        self.server.register_endpoint(
+            "/server/monolith/instances", RequestType.GET | RequestType.POST,
+            self._handle_instances)
+        # Nach einem Software-Update startet Moonraker (Drucker 1) neu – die Dienste der weiteren
+        # Drucker dann ebenfalls neu starten, damit sie mit derselben Version laufen
+        self.server.get_event_loop().delay_callback(15., self._sync_instances)
 
         self._install_guard(APIDefinition)
         self._install_upload_guard()
@@ -668,6 +911,125 @@ class MonolithComponent:
                 "data": base64.b64encode(data).decode()}
 
     # ------------------------------------------------------------------ Firmware
+    # ------------------------------------------------------------------ weitere Drucker
+    def _is_main_instance(self):
+        return self.data_path.name == "printer_data"
+
+    async def _handle_instances(self, web_request):
+        main = self._is_main_instance()
+        if web_request.get_request_type().name != "POST":
+            return {"main": main, "instances": list_instances(self.home) if main else [],
+                    "templates": list(INSTANCE_TEMPLATES), "devices": serial_devices()}
+        if not main:
+            raise self.server.error("Weitere Drucker werden über den ersten Drucker dieses Pi verwaltet.", 400)
+        action = web_request.get_str("action")
+        if self.instance_busy:
+            raise self.server.error("Läuft schon", 409)
+        machine = self.server.lookup_component("machine")
+        if not await machine.check_sudo_access():
+            # Die App fragt dann nach dem Passwort des Pi-Benutzers (machine.sudo.password)
+            raise self.server.error("sudo_required: Für diesen Schritt braucht der Pi das Passwort "
+                                    "des Benutzers (wie bei SSH).", 403)
+        self.instance_busy = True
+        try:
+            if action == "add":
+                return await self._instance_add(web_request, machine)
+            if action == "remove":
+                return await self._instance_remove(web_request, machine)
+            raise self.server.error("Unbekannte Aktion", 400)
+        finally:
+            self.instance_busy = False
+
+    async def _sync_instances(self):
+        if not self._is_main_instance():
+            return
+        try:
+            insts = list_instances(self.home)
+            head = repo_head(self.repo_dir)
+            marker = self.data_path / "monolith" / "instances_head"
+            old = marker.read_text().strip() if marker.exists() else ""
+            if head:
+                marker.parent.mkdir(parents=True, exist_ok=True)
+                marker.write_text(head)
+            if not insts or not old or not head or old == head:
+                return
+            machine = self.server.lookup_component("machine")
+            for i in insts:
+                for svc in ("klipper-%d" % i["n"], "moonraker-%d" % i["n"]):
+                    try:
+                        await machine.do_service_action("restart", svc)
+                    except Exception:
+                        logging.exception("MonolithONE: %s nicht neu gestartet", svc)
+            logging.info("MonolithONE: weitere Drucker nach Update neu gestartet")
+        except Exception:
+            logging.exception("MonolithONE: Abgleich weiterer Drucker fehlgeschlagen")
+
+    async def _instance_script(self, machine, action, n):
+        script = self.repo_dir / "scripts" / "monolith-instance.sh"
+        if not script.exists():
+            raise self.server.error("Skript fehlt: %s" % script, 500)
+        user = os.environ.get("USER") or self.home.name
+        cmd = "bash %s %s %d %s" % (shlex.quote(str(script)), action, n, shlex.quote(user))
+        try:
+            return await machine.exec_sudo_command(cmd, timeout=120.)
+        except Exception as e:
+            raise self.server.error("Einrichten fehlgeschlagen: %s" % e, 500)
+
+    async def _instance_add(self, web_request, machine):
+        name = web_request.get_str("name", "").strip()[:40] or None
+        template = web_request.get_str("template", "copy")
+        serial = web_request.get_str("serial", "").strip()
+        if template not in INSTANCE_TEMPLATES:
+            raise self.server.error("Unbekannte Vorlage", 400)
+        if not re.match(r"^/dev/[\w./:+-]+$", serial):
+            raise self.server.error("Bitte den USB-Anschluss des neuen Druckers wählen", 400)
+        n = next_instance_number(self.home)
+        if n is None:
+            raise self.server.error("Es sind schon %d Drucker eingerichtet." % INSTANCE_MAX, 400)
+        name = name or "Drucker %d" % n
+        cfg_dir = self.data_path / "config"
+        if template == "copy":
+            base_cfg = (cfg_dir / "printer.cfg").read_text()
+        else:
+            base_cfg = (self.repo_dir / "config" / INSTANCE_TEMPLATES[template]).read_text()
+        printer_cfg = build_instance_printer_cfg(base_cfg, serial)
+        base_env = ""
+        try:
+            base_env = (self.data_path / "systemd" / "moonraker.env").read_text()
+        except OSError:
+            pass
+        # Gleiche Boards: ersten Drucker auf seinen festen USB-Anschluss umstellen
+        devices = serial_devices()
+        fixed = None
+        own_cfg = (cfg_dir / "printer.cfg").read_text()
+        new_own = fix_shared_serial(own_cfg, serial, devices)
+        if new_own is not None:
+            try:
+                self.backups.snapshot("manuell", "Automatisch vor dem Einrichten von Drucker %d" % n)
+            except Exception:
+                logging.exception("MonolithONE: Sicherung fehlgeschlagen")
+            (cfg_dir / "printer.cfg").write_text(new_own)
+            fixed = get_mcu_serial(new_own)
+        d = await self.server.get_event_loop().run_in_thread(
+            write_instance_files, self.home, n, name, printer_cfg,
+            (cfg_dir / "moonraker.conf").read_text(), self.repo_dir, base_env, self.data_path)
+        try:
+            out = await self._instance_script(machine, "add", n)
+        except Exception:
+            shutil.rmtree(str(d), ignore_errors=True)
+            raise
+        return {"n": n, "name": name, "path": "/p%d" % n, "port": instance_port(n),
+                "first_serial_changed": fixed, "log": str(out)[-2000:]}
+
+    async def _instance_remove(self, web_request, machine):
+        n = web_request.get_int("n")
+        if not any(i["n"] == n for i in list_instances(self.home)):
+            raise self.server.error("Drucker %s nicht gefunden" % n, 404)
+        out = await self._instance_script(machine, "remove", n)
+        d = instance_data_dir(self.home, n)
+        d.rename(d.with_name(d.name + ".entfernt-" + time.strftime("%Y%m%d-%H%M%S")))
+        return {"removed": n, "log": str(out)[-2000:]}
+
     async def _handle_firmware(self, web_request):
         if web_request.get_request_type().name == "POST":
             action = web_request.get_str("action")

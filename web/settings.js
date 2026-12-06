@@ -11,6 +11,7 @@ async function loadSettings() {
   renderDeviceHeader();
   fillDeviceForm();
   document.title = name;
+  if (window.printers && App.settings.name) printers.onConnected(App.settings.name);
   $("#setup-state").textContent = App.settings.setup_done
     ? `Einrichtung abgeschlossen am ${new Date(App.settings.setup_date).toLocaleDateString("de-DE")}.`
     : "Die Einrichtung wurde noch nicht abgeschlossen.";

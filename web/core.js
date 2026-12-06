@@ -26,9 +26,33 @@ function fmtDate(ts) {
   return new Date(ts * 1000).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" });
 }
 
+// =================================================================== Mehrere Drucker
+// Liste in localStorage: [{id, name, host}]. host "keller.local" / "keller.local:7125" für
+// einen anderen Pi, "/p2" für einen weiteren Drucker an diesem Pi (über nginx), leer bzw.
+// kein aktiver Eintrag = der Drucker, von dem die Seite kommt.
+function printerList() {
+  try {
+    const l = JSON.parse(storageGet("monolith.printers") || "[]");
+    return Array.isArray(l) ? l.filter((p) => p && p.id && typeof p.host === "string") : [];
+  } catch (e) { return []; }
+}
+function savePrinterList(list) { storageSet("monolith.printers", JSON.stringify(list)); }
+function printerHost(p) {
+  if (!p || !p.host) return location.host;
+  return p.host.startsWith("/") ? location.host + p.host : p.host;
+}
+function activePrinter() {
+  const id = new URLSearchParams(location.search).get("printer") || storageGet("monolith.activePrinter");
+  return printerList().find((p) => p.id === id && p.host) || null;
+}
+/** Schlüssel für Anmeldedaten: je Drucker getrennt (der Drucker der Seite behält die alten Schlüssel) */
+function printerKey(key, p = activePrinter()) { return p && p.host ? `${key}@${p.host}` : key; }
+
 function resolveHost() {
   const param = new URLSearchParams(location.search).get("host");
   if (param) { storageSet("monolith.host", param); return param; }
+  const ap = activePrinter();
+  if (ap) return printerHost(ap);
   const isNativeApp = !!(window.Capacitor && window.Capacitor.isNativePlatform &&
     window.Capacitor.isNativePlatform()) || location.protocol === "capacitor:";
   if (!isNativeApp && /^https?:$/.test(location.protocol) && location.host) return location.host;
@@ -56,7 +80,9 @@ class Moonraker {
   }
   get secure() { return location.protocol === "https:"; }
   get httpBase() { return (this.secure ? "https://" : "http://") + this.host; }
-  get hostname() { return this.host.replace(/:\d+$/, ""); }
+  /** ohne Pfad (z. B. für Kamera und Spoolman, die nginx am Pi direkt ausliefert) */
+  get origin() { return (this.secure ? "https://" : "http://") + this.host.replace(/\/.*$/, ""); }
+  get hostname() { return this.host.replace(/\/.*$/, "").replace(/:\d+$/, ""); }
 
   connect() {
     this.ws = new WebSocket((this.secure ? "wss://" : "ws://") + this.host + "/websocket");
@@ -174,8 +200,8 @@ const App = {
   activeSpoolId: null,
   // Ohne „angemeldet bleiben“ liegt die Anmeldung nur im Speicher: Neu laden = neu anmelden
   remember: storageGet("monolith.remember") === "1",
-  token: storageGet("monolith.remember") === "1" ? storageGet("monolith.token") : null,
-  refreshToken: storageGet("monolith.remember") === "1" ? storageGet("monolith.refresh") : null,
+  token: storageGet("monolith.remember") === "1" ? storageGet(printerKey("monolith.token")) : null,
+  refreshToken: storageGet("monolith.remember") === "1" ? storageGet(printerKey("monolith.refresh")) : null,
   toast,
   can(min) { return ROLE_RANK[this.role] >= ROLE_RANK[min]; },
 };

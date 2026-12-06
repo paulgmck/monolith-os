@@ -207,6 +207,7 @@ window.layerView = new LayerView();
 window.maintenance = new Maintenance();
 window.stats = new Stats();
 window.topMenus = new TopMenus();
+window.printers = new Printers();
 admin = new AdminTools();
 layout = new LayoutManager();
 // Auch über window erreichbar machen: "let"-Variablen stehen nicht auf window,
@@ -217,7 +218,7 @@ applyTheme(storageGet("monolith.theme") || "auto");
 bindUi();
 applyRole();
 const initialTab = (location.hash || "").slice(1);
-if (/^(files|history|stats|spools|calib|settings)(-|$)/.test(initialTab)) showTab(initialTab);
+if (/^(printers|files|history|stats|spools|calib|settings)(-|$)/.test(initialTab)) showTab(initialTab);
 
 const host = resolveHost();
 if (host) start(host);

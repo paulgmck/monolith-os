@@ -3,10 +3,10 @@
 // =================================================================== Anmeldung
 function saveTokens(token, refresh) {
   App.token = token; App.refreshToken = refresh;
-  storageSet("monolith.token", App.remember ? token : null);
-  storageSet("monolith.refresh", App.remember ? refresh : null);
+  storageSet(printerKey("monolith.token"), App.remember ? token : null);
+  storageSet(printerKey("monolith.refresh"), App.remember ? refresh : null);
 }
-if (!App.remember) { storageSet("monolith.token", null); storageSet("monolith.refresh", null); }
+if (!App.remember) { storageSet(printerKey("monolith.token"), null); storageSet(printerKey("monolith.refresh"), null); }
 
 async function tryRefresh() {
   if (!App.refreshToken) return false;

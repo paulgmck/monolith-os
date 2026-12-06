@@ -309,6 +309,23 @@ def make_handler(role="admin", setup_done=True, login_required=False, sent=None)
                 return reply(msg, {"eventtime": 1, "status": {
                     "mcu": {"mcu_version": "v0.12.0-450-g941fb5a36", "mcu_constants": {"MCU": "stm32f103xe"}},
                     "mcu rpi": {"mcu_version": "v0.14.0-7-ge6c3e65fd-dirty", "mcu_constants": {"MCU": "linux"}}}})
+            if m == "server.monolith.get_instances":
+                return reply(msg, {"main": True, "instances": INSTANCES, "templates": ["copy", "ender3v2neo", "generic"],
+                                   "devices": DEVICES})
+            if m == "machine.sudo.password":
+                if p.get("password") != "geheim":
+                    return reply(msg, error=(400, "Invalid password, sudo access was denied"))
+                shared["sudo"] = True
+                return reply(msg, {"sudo_responses": ["ok"]})
+            if m == "server.monolith.post_instances":
+                if not shared.get("sudo"):
+                    return reply(msg, error=(403, "sudo_required: Für diesen Schritt braucht der Pi das Passwort"))
+                if p["action"] == "add":
+                    INSTANCES.append({"n": 2, "name": p["name"] or "Drucker 2", "path": "/p2", "port": 7126})
+                    return reply(msg, {"n": 2, "name": p["name"] or "Drucker 2", "path": "/p2", "port": 7126,
+                                       "first_serial_changed": "/dev/serial/by-path/platform-a-port0"})
+                INSTANCES[:] = [i for i in INSTANCES if i["n"] != p["n"]]
+                return reply(msg, {"removed": p["n"]})
             if m == "server.monolith.post_firmware":
                 def fw_lines():
                     for line in ["== Bauen ==", "  Compiling out/src/sched.o", "  Creating bin file out/klipper.bin", "== Fertig: firmware-20261204-101500.bin =="]:
@@ -354,8 +371,36 @@ def make_handler(role="admin", setup_done=True, login_required=False, sent=None)
     return handle, sent
 
 
+INSTANCES = []
+DEVICES = [{"dev": "/dev/ttyUSB0", "by_path": "/dev/serial/by-path/platform-a-port0",
+            "by_id": "/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0"}]
+HTTP_LOG = []
+
+
+def _json(handler, obj, code=200):
+    body = json.dumps(obj).encode()
+    handler.send_response(code); handler.send_header("Content-Type", "application/json")
+    handler.send_header("Content-Length", str(len(body))); handler.end_headers(); handler.wfile.write(body)
+
+
 class Handler(http.server.SimpleHTTPRequestHandler):
     def do_GET(self):
+        HTTP_LOG.append(self.path)
+        # mehrere Drucker: Abfragen der Übersicht (der zweite Drucker liegt unter /p2/)
+        pfx = "/p2" if self.path.startswith("/p2/") else ""
+        sub = self.path[len(pfx):]
+        if sub.startswith("/server/monolith/instances"):
+            return _json(self, {"result": {"main": True, "instances": INSTANCES, "devices": DEVICES}})
+        if sub.startswith("/printer/objects/query"):
+            st = {"webhooks": {"state": "ready"}, "extruder": {"temperature": 210.4, "target": 210},
+                  "heater_bed": {"temperature": 60.1, "target": 60}}
+            st.update({"print_stats": {"state": "printing", "filename": "zahnrad.gcode"}, "virtual_sdcard": {"progress": 0.42}}
+                      if pfx else {"print_stats": {"state": "standby", "filename": ""}, "virtual_sdcard": {"progress": 0}})
+            return _json(self, {"result": {"eventtime": 1, "status": st}})
+        if sub.startswith("/server/webcams/list"):
+            return _json(self, {"result": {"webcams": [{"name": "cam", "enabled": True, "snapshot_url": "/tests/cam.svg"}]}})
+        if sub.startswith("/server/info"):
+            return _json(self, {"result": {"klippy_state": "ready"}})
         if self.path.startswith("/server/files/gcodes/.thumbs/"):
             name = "thumb_b.svg" if "benchy" in self.path else "thumb_a.svg"
             body = open(os.path.join(os.path.dirname(__file__), name), "rb").read()
@@ -433,13 +478,85 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         pass
 
 
-def new_page(browser, handler, **kw):
+def new_page(browser, handler, keep_storage=False, **kw):
     page = browser.new_page(**kw)
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.route_web_socket("**/websocket", handler)
-    page.add_init_script("try{localStorage.clear()}catch(e){}")
+    if not keep_storage:
+        page.add_init_script("try{localStorage.clear()}catch(e){}")
     return page, errors
+
+
+def multi_printer_test(b):
+    """Mehrere Drucker: Liste, zweiter Drucker am Pi, Umschalten, Alle Drucker, anderer Pi"""
+    h, sent = make_handler("admin")
+    page, errors = new_page(b, h, keep_storage=True, viewport={"width": 1280, "height": 1000})
+    page.goto("http://127.0.0.1:8765/")
+    page.wait_for_function("document.querySelector('#printer-name').textContent === 'Werkstatt-Drucker'")
+    # nur ein Drucker: kein Reiter "Alle Drucker", Liste mit dem eigenen Drucker
+    assert page.is_hidden('.tabs button[data-tab="printers"]')
+    page.click("#printer-switch")
+    page.wait_for_selector("#printer-pop:not([hidden]) .pf-row")
+    assert "Werkstatt-Drucker" in page.text_content("#printer-pop")
+    page.click("#printer-switch")
+    # zweiter Drucker am Pi einrichten (mit sudo-Passwort)
+    page.evaluate("showTab('settings-printers')")
+    page.wait_for_selector("#inst-open-dialog")
+    page.click("#inst-open-dialog")
+    page.wait_for_selector("#instance-dialog[open] #inst-serial option[value*='platform-a']", state="attached")
+    DEVICES.append({"dev": "/dev/ttyUSB1", "by_path": "/dev/serial/by-path/platform-b-port0",
+                    "by_id": "/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0"})
+    page.click("#inst-find")
+    page.wait_for_function("document.querySelector('#inst-serial').value.includes('platform-b')")
+    assert "gefunden" in page.text_content("#inst-msg")
+    page.fill("#inst-name", "Werkstatt 2")
+    page.click("#inst-submit")
+    page.wait_for_selector("#inst-pw-row:not([hidden])")
+    page.fill("#inst-password", "geheim")
+    page.click("#inst-submit")
+    page.wait_for_selector("#inst-done:not([hidden])")
+    assert "Werkstatt 2" in page.text_content("#inst-done") and "festen USB-Anschluss" in page.text_content("#inst-done")
+    add = [m for m in sent if m["method"] == "server.monolith.post_instances"][-1]["params"]
+    assert add == {"action": "add", "name": "Werkstatt 2", "template": "copy", "serial": "/dev/serial/by-path/platform-b-port0"}, add
+    page.locator("#instance-dialog").screenshot(path=os.path.join(OUT, "36_drucker_am_pi.png"))
+    page.click("#inst-close")
+    assert page.is_visible('.tabs button[data-tab="printers"]')
+    # Alle Drucker: zwei Karten mit Status
+    page.click('.tabs button[data-tab="printers"]')
+    page.wait_for_function("document.querySelectorAll('.pf-card').length === 2 && document.querySelector('#pf-grid').textContent.includes('Druckt 42 %')")
+    assert "zahnrad.gcode" in page.text_content("#pf-grid")
+    page.wait_for_selector(".pf-card img.pf-snap[src*='cam.svg']")
+    page.screenshot(path=os.path.join(OUT, "35_alle_drucker.png"), full_page=True)
+    # anderen Pi hinzufügen (nicht erreichbar -> trotzdem speichern)
+    page.click("#pf-add")
+    page.fill("#pd-host", "http://keller.invalid/")
+    page.fill("#pd-name", "Keller")
+    page.once("dialog", lambda d: d.accept())
+    page.click("#pd-save")
+    page.wait_for_function("document.querySelectorAll('.pf-card').length === 3", timeout=15000)
+    lst = page.evaluate("printerList()")
+    assert [p["host"] for p in lst] == ["", "/p2", "keller.invalid"], lst
+    page.wait_for_function("document.querySelector('#pf-grid').textContent.includes('Nicht erreichbar')", timeout=15000)
+    # umschalten auf Drucker 2: Seite lädt neu und verbindet sich mit /p2/websocket
+    page.click("[data-open='pi-2']")
+    page.wait_for_function("window.App && App.api && App.api.host.endsWith('/p2')")
+    page.wait_for_function("document.querySelector('#printer-name').textContent === 'Werkstatt-Drucker'")
+    assert page.evaluate("activePrinter().id") == "pi-2"
+    page.click("#printer-switch")
+    page.wait_for_selector("#printer-pop .pf-row.active[data-id='pi-2']")
+    page.click("#printer-pop .pf-row[data-id='local']")
+    page.wait_for_function("window.App && App.api && !App.api.host.includes('/p')")
+    assert page.evaluate("activePrinter()") is None
+    # Drucker 2 entfernen
+    page.wait_for_function("document.querySelector('#conn').textContent === 'Verbunden' && App.role === 'admin'")
+    page.evaluate("showTab('settings-printers')")
+    page.wait_for_selector("[data-inst-remove='2']")
+    page.once("dialog", lambda d: d.accept())
+    page.click("[data-inst-remove='2']")
+    page.wait_for_function("!printerList().some(p => p.id === 'pi-2')")
+    assert not errors, errors
+    page.close()
 
 
 def main():
@@ -449,6 +566,7 @@ def main():
     with sync_playwright() as p:
         chrome = os.environ.get("CHROME", "/usr/bin/google-chrome")
         b = p.chromium.launch(executable_path=chrome if os.path.exists(chrome) else None)
+        multi_printer_test(b)
 
         # 1) Admin am Desktop
         h, sent = make_handler("admin")

@@ -288,5 +288,102 @@ class GuardTest(unittest.TestCase):
         self.assertEqual(run(FakeAPI("/printer/gcode/script").request({}, get)), "ok")  # intern
 
 
+class InstanceTest(unittest.TestCase):
+    """Weitere Drucker an diesem Pi"""
+    def test_rights(self):
+        self.assertIsNotNone(comp.decide("bediener", "/server/monolith/instances", "POST", {}))
+        self.assertIsNone(comp.decide("bediener", "/server/monolith/instances", "GET", {}))
+        self.assertIsNotNone(comp.decide("bediener", "/machine/sudo/password", "POST", {}))
+        self.assertIsNone(comp.decide("admin", "/server/monolith/instances", "POST", {}))
+
+    BASE_CONF = (
+        "[server]\nhost: 0.0.0.0\nport: 7125\nklippy_uds_address: ~/printer_data/comms/klippy.sock\n\n"
+        "[monolith]\n\n[update_manager]\nchannel: stable\n\n"
+        "[update_manager monolith-os]\ntype: git_repo\nmanaged_services: klipper moonraker\n\n"
+        "[update_manager crowsnest]\ntype: git_repo\n\n[spoolman]\nserver: http://localhost:7912\n")
+
+    def test_moonraker_conf(self):
+        t = comp.build_instance_moonraker_conf(self.BASE_CONF, 2, "/home/m/printer_2_data")
+        self.assertIn("port: 7126", t)
+        self.assertIn("klippy_uds_address: /home/m/printer_2_data/comms/klippy.sock", t)
+        self.assertNotIn("update_manager", t)
+        self.assertIn("[spoolman]", t)
+        self.assertIn("[monolith]", t)
+
+    def test_printer_cfg(self):
+        src = ("[printer]\nkinematics: cartesian\n\n[mcu]\nserial: /dev/serial/by-id/usb-1a86_USB_Serial-if00-port0\nbaud: 250000\n\n"
+               "[fan]\npin: PA0\n\n#*# <---------------------- SAVE_CONFIG ---------------------->\n#*# [probe]\n#*# z_offset = 1.1\n")
+        t = comp.build_instance_printer_cfg(src, "/dev/serial/by-path/platform-usb-0:1.2:1.0-port0")
+        self.assertIn("serial: /dev/serial/by-path/platform-usb-0:1.2:1.0-port0\nbaud: 250000", t)
+        self.assertNotIn("SAVE_CONFIG", t)
+        self.assertNotIn("z_offset", t)
+        self.assertEqual(comp.get_mcu_serial(t), "/dev/serial/by-path/platform-usb-0:1.2:1.0-port0")
+        # [mcu] fehlt -> wird angehängt; [mcu] ohne serial -> eingefügt
+        self.assertIn("[mcu]\nserial: /dev/x", comp.set_mcu_serial("[printer]\n", "/dev/x"))
+        self.assertIn("[mcu]\nbaud: 1\nserial: /dev/x\n[fan]", comp.set_mcu_serial("[mcu]\nbaud: 1\n[fan]\n", "/dev/x"))
+        # [mcu rpi] ist nicht [mcu]
+        self.assertEqual(comp.get_mcu_serial("[mcu rpi]\nserial: /tmp/klipper_host_mcu\n"), None)
+
+    def test_asvc_and_head(self):
+        self.assertEqual(comp.asvc_update("klipper\nmoonraker\n", add=["klipper-2"]), "klipper\nmoonraker\nklipper-2\n")
+        self.assertEqual(comp.asvc_update("klipper\nklipper-2\n", remove=["klipper-2"]), "klipper\n")
+        with tempfile.TemporaryDirectory() as repo:
+            g = pathlib.Path(repo) / ".git"
+            (g / "refs" / "heads").mkdir(parents=True)
+            (g / "HEAD").write_text("ref: refs/heads/main\n")
+            (g / "packed-refs").write_text("# pack-refs\nabc123 refs/heads/main\n")
+            self.assertEqual(comp.repo_head(repo), "abc123")
+            (g / "refs" / "heads" / "main").write_text("def456\n")
+            self.assertEqual(comp.repo_head(repo), "def456")
+        self.assertEqual(comp.repo_head("/gibt/es/nicht"), "")
+
+    def test_fix_shared_serial(self):
+        byid = "/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0"
+        devs = [{"dev": "/dev/ttyUSB0", "by_path": "/dev/serial/by-path/a-port0", "by_id": byid},
+                {"dev": "/dev/ttyUSB1", "by_path": "/dev/serial/by-path/b-port0", "by_id": byid}]
+        cfg = "[mcu]\nserial: %s\n" % byid
+        self.assertEqual(comp.get_mcu_serial(comp.fix_shared_serial(cfg, "/dev/serial/by-path/b-port0", devs)),
+                         "/dev/serial/by-path/a-port0")
+        # anderes Board (eigene by-id) -> nichts zu tun
+        other = [devs[0], {"dev": "/dev/ttyACM0", "by_path": "/dev/serial/by-path/c", "by_id": "/dev/serial/by-id/usb-Klipper_x"}]
+        self.assertIsNone(comp.fix_shared_serial(cfg, "/dev/serial/by-path/c", other))
+        self.assertIsNone(comp.fix_shared_serial("[mcu]\nserial: /dev/serial/by-path/a-port0\n", "/dev/serial/by-path/b-port0", devs))
+
+    def test_serial_devices(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            (root / "tty").mkdir()
+            (root / "tty" / "ttyUSB0").write_text("")
+            for kind, name in (("by-path", "p0"), ("by-id", "usb-1a86")):
+                (root / kind).mkdir()
+                (root / kind / name).symlink_to(root / "tty" / "ttyUSB0")
+            devs = comp.serial_devices(str(root))
+            self.assertEqual(len(devs), 1)
+            self.assertTrue(devs[0]["by_path"].endswith("by-path/p0") and devs[0]["by_id"].endswith("by-id/usb-1a86"))
+
+    def test_write_and_list(self):
+        with tempfile.TemporaryDirectory() as home:
+            repo = pathlib.Path(home) / "monolith-os"
+            (repo / "config" / "input_shaper").mkdir(parents=True)
+            (repo / "config" / "monolith_macros.cfg").write_text("# makros\n")
+            (repo / "config" / "input_shaper" / "a.cfg").write_text("x")
+            self.assertEqual(comp.next_instance_number(home), 2)
+            env = 'MOONRAKER_DATA_PATH="%s/printer_data"\nMOONRAKER_ARGS="-m moonraker"\n' % home
+            d = comp.write_instance_files(home, 2, "Werkstatt", "[mcu]\nserial: /dev/x\n", self.BASE_CONF, repo,
+                                          env, pathlib.Path(home) / "printer_data")
+            self.assertTrue((d / "config" / "monolith_macros.cfg").is_symlink())
+            self.assertTrue((d / "config" / "input_shaper" / "a.cfg").exists())
+            self.assertIn("printer_2_data/comms/klippy.sock", (d / "systemd" / "klipper.env").read_text())
+            self.assertIn('MOONRAKER_DATA_PATH="%s/printer_2_data"' % home, (d / "systemd" / "moonraker.env").read_text())
+            self.assertIn("klipper-2\nmoonraker-2", (d / "moonraker.asvc").read_text())
+            self.assertEqual(comp.list_instances(home), [{"n": 2, "name": "Werkstatt", "path": "/p2", "port": 7126,
+                                                          "data_dir": str(d)}])
+            self.assertEqual(comp.next_instance_number(home), 3)
+            # entfernt (umbenannt) -> Nummer bleibt belegt, damit alte Daten nicht überschrieben werden
+            d.rename(d.with_name(d.name + ".entfernt-1"))
+            self.assertEqual(comp.list_instances(home), [])
+            self.assertEqual(comp.next_instance_number(home), 3)
+
+
 if __name__ == "__main__":
     unittest.main()

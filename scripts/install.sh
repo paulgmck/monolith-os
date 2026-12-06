@@ -229,6 +229,7 @@ chmod -R o+rX "$APP_DIR"
 
 sed "s|__APP_DIR__|$APP_DIR|" "$SRC_DIR/scripts/nginx-monolith.conf" \
   | sudo tee /etc/nginx/sites-available/monolith >/dev/null
+sudo mkdir -p /etc/nginx/monolith-instances    # weitere Drucker an diesem Pi
 sudo ln -sf /etc/nginx/sites-available/monolith /etc/nginx/sites-enabled/monolith
 sudo rm -f /etc/nginx/sites-enabled/default
 sudo nginx -t

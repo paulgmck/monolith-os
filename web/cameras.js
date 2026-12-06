@@ -11,7 +11,7 @@ async function loadWebcams() {
 
 function camUrl(url) {
   if (/^https?:\/\//.test(url)) return url;
-  return App.api.httpBase + (url.startsWith("/") ? url : "/" + url);
+  return App.api.origin + (url.startsWith("/") ? url : "/" + url);
 }
 
 function renderCameras() {
