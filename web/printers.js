@@ -86,7 +86,14 @@ class Printers {
     return id;
   }
 
+  /** Kein monolithOS (z. B. Mainsail/Fluidd): nicht in diese App wechseln – deren Oberfläche passt
+   *  zu den eigenen Makros und Einstellungen; die App würde sonst z. B. ihren Einrichtungsassistenten
+   *  auf fremde Drucker loslassen. */
+  isForeign(p) { return !!(p && p.kind === "other"); }
+
   switchTo(id) {
+    const p = this.get(id);
+    if (this.isForeign(p)) { window.open(this.originUrl(p) + "/", "_blank", "noopener"); return; }
     storageSet("monolith.activePrinter", id === "local" ? null : id);
     const url = new URL(location.href);
     url.searchParams.delete("printer");
@@ -142,8 +149,19 @@ class Printers {
   }
 
   // ------------------------------------------------------------------ Abfrage
+  /** monolithOS oder andere Moonraker-Oberfläche? (einmal je Drucker, in der Liste gemerkt) */
+  async detectKind(p) {
+    if (!p.host || /^\/p\d$/.test(p.host) || p.kind) return;
+    try {
+      const info = await this.fetchJson(p, "/server/info");
+      const kind = (info.components || []).includes("monolith") ? "monolith" : "other";
+      this.update(p.id, { kind });
+    } catch (e) { /* Anmeldung nötig oder offline – später noch einmal */ }
+  }
+
   async refreshAll() {
     await Promise.all(this.list().map(async (p) => {
+      this.detectKind(p);
       try {
         const r = await this.fetchJson(p, "/printer/objects/query?webhooks=state&print_stats=state,filename&virtual_sdcard=progress"
           + "&extruder=temperature,target&heater_bed=temperature,target");
@@ -242,7 +260,7 @@ class Printers {
       const s = this.status.get(p.id) || {};
       return `<button type="button" class="tp-row pf-row${p.id === act ? " active" : ""}" data-id="${escapeHtml(p.id)}">
         <span class="tp-dot ${s.cls || ""}"></span>
-        <span class="tp-name">${escapeHtml(p.name || p.host || "Drucker")}<small>${escapeHtml(s.text || (p.host ? p.host : "dieser Pi"))}</small></span>
+        <span class="tp-name">${escapeHtml(p.name || p.host || "Drucker")}<small>${escapeHtml((s.text || (p.host ? p.host : "dieser Pi")) + (this.isForeign(p) ? " · öffnet Mainsail/Fluidd" : ""))}</small></span>
         ${p.id === act ? '<span class="pf-check" aria-label="aktiv">✓</span>' : ""}
       </button>`;
     }).join("") + `<div class="tp-sep"></div>
@@ -275,12 +293,12 @@ class Printers {
         <div class="pf-snap-wrap">${this.snaps.get(p.id) ? `<img class="pf-snap" alt="Kamerabild ${escapeHtml(p.name || "")}">` : '<span class="muted small">Keine Kamera</span>'}</div>
         <div class="pf-body">
           <div class="pf-title"><b>${escapeHtml(p.name || p.host)}</b><span class="pill ${s.cls === "err" ? "pill-err" : s.cls === "warn" ? "pill-warn" : s.online ? "pill-ok" : "pill-off"}">${escapeHtml(s.text || "–")}</span></div>
-          <p class="muted small pf-host">${escapeHtml(local ? (p.host ? "an diesem Pi (" + p.host + ")" : "dieser Pi") : p.host)}</p>
+          <p class="muted small pf-host">${escapeHtml(local ? (p.host ? "an diesem Pi (" + p.host + ")" : "dieser Pi") : p.host + (this.isForeign(p) ? " · Mainsail/Fluidd" : ""))}</p>
           ${s.file ? `<p class="pf-file small" title="${escapeHtml(s.file)}">${escapeHtml(s.file)}</p>
             <div class="progress"><div style="width:${Math.round((s.progress || 0) * 100)}%"></div></div>` : ""}
           <p class="pf-temps small muted">${temps}</p>
           <div class="row tight">
-            ${p.id === act ? '<span class="muted small">Gerade geöffnet</span>' : `<button type="button" class="btn btn-small btn-primary" data-open="${escapeHtml(p.id)}">${s.auth ? "Öffnen und anmelden" : "Öffnen"}</button>`}
+            ${p.id === act ? '<span class="muted small">Gerade geöffnet</span>' : `<button type="button" class="btn btn-small btn-primary" data-open="${escapeHtml(p.id)}"${this.isForeign(p) ? ' title="Öffnet die Oberfläche dieses Druckers in einem neuen Tab"' : ""}>${this.isForeign(p) ? "Öffnen ↗" : s.auth ? "Öffnen und anmelden" : "Öffnen"}</button>`}
             ${!local ? `<button type="button" class="btn btn-small" data-edit="${escapeHtml(p.id)}">Bearbeiten</button>` : ""}
           </div>
         </div>
@@ -315,7 +333,13 @@ class Printers {
       setTimeout(() => ctl.abort(), 5000);
       const res = await fetch(location.protocol + "//" + host + "/server/info", { signal: ctl.signal });
       if (res.ok || res.status === 401 || res.status === 403) {
-        this.dlgMsg(res.ok ? "Erreichbar ✓" : "Erreichbar ✓ – dort ist eine Anmeldung nötig (beim ersten Öffnen).", "ok");
+        this.testKind = null;
+        if (res.ok) {
+          try { this.testKind = ((await res.json()).result.components || []).includes("monolith") ? "monolith" : "other"; } catch (e) { /* egal */ }
+        }
+        this.dlgMsg(this.testKind === "other"
+          ? "Erreichbar ✓ – dort läuft kein monolithOS (z. B. Mainsail oder Fluidd). Er erscheint in der Übersicht; „Öffnen“ zeigt seine eigene Oberfläche in einem neuen Tab."
+          : res.ok ? "Erreichbar ✓" : "Erreichbar ✓ – dort ist eine Anmeldung nötig (beim ersten Öffnen).", "ok");
         return true;
       }
       this.dlgMsg("Antwortet, aber nicht wie ein monolithOS/Moonraker (HTTP " + res.status + ").", "err");
@@ -331,11 +355,14 @@ class Printers {
     const name = this.q("#pd-name").value.trim();
     if (!host) { this.dlgMsg("Adresse z. B. keller.local oder keller.local:7125", "err"); return; }
     if (host === location.host) { this.dlgMsg("Das ist der Drucker, den du gerade offen hast.", "err"); return; }
-    if (this.editId) this.update(this.editId, { name: name || host, host });
-    else {
+    if (this.editId) {
+      const old = this.get(this.editId);
+      this.update(this.editId, Object.assign({ name: name || host, host }, old && old.host !== host ? { kind: undefined } : {}));
+    } else {
       const ok = await this.testAddress();
       if (!ok && !confirm("Der Drucker ist gerade nicht erreichbar. Trotzdem speichern?")) return;
-      this.add({ name: name || host, host });
+      const id = this.add({ name: name || host, host });
+      if (ok && this.testKind) this.update(id, { kind: this.testKind });
     }
     this.q("#printer-dialog").close();
     toast("Drucker gespeichert");

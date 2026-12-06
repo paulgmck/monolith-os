@@ -538,6 +538,37 @@ def multi_printer_test(b):
     lst = page.evaluate("printerList()")
     assert [p["host"] for p in lst] == ["", "/p2", "keller.invalid"], lst
     page.wait_for_function("document.querySelector('#pf-grid').textContent.includes('Nicht erreichbar')", timeout=15000)
+    # Pi mit Mainsail: erscheint in der Übersicht, "Öffnen" zeigt dessen Oberfläche im neuen Tab
+    def mainsail(route):
+        u = route.request.url
+        if "/server/info" in u:
+            body = {"result": {"klippy_state": "ready", "components": ["database", "file_manager", "history"]}}
+        elif "/printer/objects/query" in u:
+            body = {"result": {"status": {"webhooks": {"state": "ready"}, "print_stats": {"state": "standby"}}}}
+        else:
+            body = {"result": {"webcams": []}}
+        route.fulfill(status=200, content_type="application/json", body=json.dumps(body),
+                      headers={"Access-Control-Allow-Origin": "*"})
+    page.context.route("http://mainsail.local/**", mainsail)
+    page.click("#pf-add")
+    page.fill("#pd-host", "mainsail.local")
+    page.click("#pd-test")
+    page.wait_for_function("document.querySelector('#pd-msg').textContent.includes('kein monolithOS')")
+    page.click("#pd-save")
+    page.wait_for_function("document.querySelectorAll('.pf-card').length === 4")
+    card = page.locator(".pf-card", has_text="mainsail.local")
+    card.locator("text=Öffnen ↗").wait_for()
+    assert "Mainsail/Fluidd" in card.text_content()
+    with page.expect_popup() as pop:
+        card.locator("[data-open]").click()
+    popup = pop.value
+    try:
+        popup.wait_for_url("http://mainsail.local/**", timeout=5000)
+    except Exception:
+        pass
+    assert popup.url.startswith("http://mainsail.local/") or "mainsail.local" in str(popup.main_frame.url), popup.url
+    popup.close()
+    assert page.evaluate("activePrinter()") is None      # die App selbst bleibt beim eigenen Drucker
     # umschalten auf Drucker 2: Seite lädt neu und verbindet sich mit /p2/websocket
     page.click("[data-open='pi-2']")
     page.wait_for_function("window.App && App.api && App.api.host.endsWith('/p2')")
